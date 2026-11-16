@@ -8,16 +8,38 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 180
     env:
       STORE_PASSWORD: 6r0d1opuR6qBZ0UTxbIOtG
       KEY_ALIAS: primetube
       KEY_PASSWORD: 6r0d1opuR6qBZ0UTxbIOtG
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: 21
+      - name: Add swap memory
+        run: |
+          sudo swapoff -a || true
+          sudo fallocate -l 10G /swapfile
+          sudo chmod 600 /swapfile
+          sudo mkswap /swapfile
+          sudo swapon /swapfile
+          free -h
+      - name: Low-memory Gradle settings
+        run: |
+          mkdir -p ~/.gradle
+          cat > ~/.gradle/gradle.properties <<'EOP'
+          org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8
+          kotlin.compiler.execution.strategy=in-process
+          org.gradle.workers.max=2
+          org.gradle.caching=true
+          kotlin.incremental=false
+          EOP
+      - name: Skip R8 shrinking (saves memory and time)
+        run: |
+          sed -i 's/isMinifyEnabled = true/isMinifyEnabled = false/; s/isShrinkResources = true/isShrinkResources = false/' app/build.gradle.kts
       - uses: gradle/actions/setup-gradle@v4
       - run: chmod +x gradlew
       - name: Build signed release APK
