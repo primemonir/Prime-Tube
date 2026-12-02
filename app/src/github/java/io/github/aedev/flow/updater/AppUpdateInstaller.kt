@@ -178,7 +178,7 @@ class AppUpdateInstaller
                         )
                     session.commit(callback.intentSender)
                 }
-                recordInstallState(version, OtaInstallLifecycle.State.SUBMITTED)
+                recordInstallState(version, OtaInstallLifecycle.State.SUBMITTED, sessionId)
                 true
             }
 
