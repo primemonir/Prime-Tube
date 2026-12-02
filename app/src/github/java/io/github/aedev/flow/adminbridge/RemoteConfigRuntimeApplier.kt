@@ -26,7 +26,7 @@ object RemoteConfigRuntimeApplier {
             .putBoolean("maintenance_enabled", enabled).putString("maintenance_message", message)
             .putString("feature_flags", safeFlags.toString()).putString("applied_command_id", commandId).commit()
         if (!ok) return false
-        val snapshot = RemoteConfigRuntimeState.read(context)
+        val snapshot = RemoteConfigRuntimeSnapshot.read(context)
         return snapshot.navTabs == tabs && snapshot.maintenanceEnabled == enabled && snapshot.maintenanceMessage == message &&
             snapshot.appliedCommandId == commandId && knownFlags.all { snapshot.featureFlags[it] == safeFlags.optBoolean(it) }
     }
