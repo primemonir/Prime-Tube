@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -62,6 +63,8 @@ class UpdateDownloadWorker(
                     return@withContext fail(UpdateFailure.CHECKSUM, part)
                 }
                 if (!isFlowPackage(part)) return@withContext fail(UpdateFailure.PACKAGE, part)
+                val expectedCertificate = inputData.getString(KEY_SIGNING_CERT_SHA256)?.takeIf { it.isNotBlank() }
+                if (!hasTrustedSigningCertificate(part, expectedCertificate)) return@withContext fail(UpdateFailure.PACKAGE, part)
                 if (!part.renameTo(UpdateFiles.apkFile(applicationContext, version))) return@withContext fail(UpdateFailure.STORAGE, part)
                 notifyReady()
                 Result.success()
@@ -115,6 +118,30 @@ class UpdateDownloadWorker(
 
     private fun isFlowPackage(apk: File): Boolean =
         applicationContext.packageManager.getPackageArchiveInfo(apk.path, 0)?.packageName == applicationContext.packageName
+
+    /** The downloaded APK must be signed by the exact certificate already trusted by this install. */
+    private fun hasTrustedSigningCertificate(apk: File, expectedSha256: String?): Boolean = runCatching {
+        val pm = applicationContext.packageManager
+        val installed = if (Build.VERSION.SDK_INT >= 28) {
+            pm.getPackageInfo(applicationContext.packageName, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo.apkContentsSigners
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getPackageInfo(applicationContext.packageName, PackageManager.GET_SIGNATURES).signatures
+        }
+        val candidateInfo = if (Build.VERSION.SDK_INT >= 28) {
+            pm.getPackageArchiveInfo(apk.path, PackageManager.GET_SIGNING_CERTIFICATES)
+        } else {
+            @Suppress("DEPRECATION")
+            pm.getPackageArchiveInfo(apk.path, PackageManager.GET_SIGNATURES)
+        } ?: return false
+        val candidate = if (Build.VERSION.SDK_INT >= 28) candidateInfo.signingInfo?.apkContentsSigners else candidateInfo.signatures
+        if (installed.isNullOrEmpty() || candidate.isNullOrEmpty()) return false
+        fun digest(signature: android.content.pm.Signature) = MessageDigest.getInstance("SHA-256").digest(signature.toByteArray()).joinToString("") { "%02x".format(it) }
+        val installedDigests = installed.map(::digest).toSet()
+        val candidateDigests = candidate.map(::digest).toSet()
+        if (installedDigests != candidateDigests) return false
+        expectedSha256 == null || candidateDigests.any { it.equals(expectedSha256, true) }
+    }.getOrDefault(false)
 
     private fun fail(
         reason: UpdateFailure,
@@ -171,6 +198,7 @@ class UpdateDownloadWorker(
     companion object {
         const val KEY_URL = "url"
         const val KEY_SHA256 = "sha256"
+        const val KEY_SIGNING_CERT_SHA256 = "signing_cert_sha256"
         const val KEY_VERSION = "version"
         const val KEY_PHASE = "phase"
         const val KEY_PROGRESS = "progress"

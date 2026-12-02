@@ -4,6 +4,10 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import dagger.hilt.android.EntryPointAccessors
+import io.github.aedev.flow.data.video.downloader.work.DownloadActionReceiver
+import io.github.aedev.flow.data.video.downloader.work.DownloadController
+import kotlinx.coroutines.Job
 
 /**
  * BroadcastReceiver for handling notification action clicks
@@ -56,23 +60,50 @@ class NotificationActionReceiver : BroadcastReceiver() {
         val videoId = intent.getStringExtra(EXTRA_VIDEO_ID)
         val videoTitle = intent.getStringExtra(EXTRA_VIDEO_TITLE)
         
-        // TODO: Retry the download
-        // This would integrate with your download manager
         Log.d("NotificationAction", "Retrying download for: $videoTitle (ID: $videoId)")
+        dispatchToController(context, videoId, "retry") { controller, id -> controller.retry(id) }
     }
     
     private fun handlePauseDownload(context: Context, intent: Intent) {
-        val downloadId = intent.getLongExtra(EXTRA_DOWNLOAD_ID, -1)
+        val videoId = intent.getStringExtra(EXTRA_VIDEO_ID)
         
-        // TODO: Pause the download
-        Log.d("NotificationAction", "Pausing download: $downloadId")
+        Log.d("NotificationAction", "Pausing download: $videoId")
+        dispatchToController(context, videoId, "pause") { controller, id -> controller.pause(id) }
     }
     
     private fun handleResumeDownload(context: Context, intent: Intent) {
-        val downloadId = intent.getLongExtra(EXTRA_DOWNLOAD_ID, -1)
+        val videoId = intent.getStringExtra(EXTRA_VIDEO_ID)
         
-        // TODO: Resume the download
-        Log.d("NotificationAction", "Resuming download: $downloadId")
+        Log.d("NotificationAction", "Resuming download: $videoId")
+        dispatchToController(context, videoId, "resume") { controller, id -> controller.resume(id) }
+    }
+
+    /**
+     * Hands a retry/pause/resume to the app's [DownloadController], the same way
+     * [DownloadActionReceiver] does. The controller is keyed by video id, so an intent without one
+     * is ignored. goAsync keeps the process alive until the controller's database write is done.
+     */
+    private fun dispatchToController(
+        context: Context,
+        videoId: String?,
+        action: String,
+        block: (DownloadController, String) -> Job,
+    ) {
+        if (videoId.isNullOrBlank()) {
+            Log.w("NotificationAction", "Ignoring $action: no $EXTRA_VIDEO_ID extra")
+            return
+        }
+        val pending = goAsync()
+        try {
+            val controller =
+                EntryPointAccessors
+                    .fromApplication(context.applicationContext, DownloadActionReceiver.Dependencies::class.java)
+                    .downloadController()
+            block(controller, videoId).invokeOnCompletion { pending?.finish() }
+        } catch (e: Exception) {
+            Log.e("NotificationAction", "Could not $action download $videoId", e)
+            pending?.finish()
+        }
     }
     
     private fun handleDismissNotification(context: Context, intent: Intent) {

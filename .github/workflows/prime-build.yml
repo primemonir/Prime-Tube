@@ -1,33 +1,51 @@
-name: Build Prime Tube APK
+name: Prime Tube Android Quality & Build
 
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: ['**']
+    tags-ignore: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prime-tube-android-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  build:
+  android-quality:
+    name: Test and build one universal GitHub release APK
     runs-on: ubuntu-latest
     timeout-minutes: 180
     env:
-      STORE_PASSWORD: 6r0d1opuR6qBZ0UTxbIOtG
-      KEY_ALIAS: primetube
-      KEY_PASSWORD: 6r0d1opuR6qBZ0UTxbIOtG
+      GRADLE_OPTS: -Xmx4g
+      # Firebase bridge remains OFF unless explicitly enabled in repository variables.
+      PRIME_TUBE_ADMIN_BRIDGE_ENABLED: ${{ vars.PRIME_TUBE_ADMIN_BRIDGE_ENABLED || 'false' }}
+      PRIME_TUBE_ADMIN_API_BASE_URL: ${{ vars.PRIME_TUBE_ADMIN_API_BASE_URL }}
+      PRIME_TUBE_FIREBASE_API_KEY: ${{ vars.PRIME_TUBE_FIREBASE_API_KEY }}
+      PRIME_TUBE_FIREBASE_APP_ID: ${{ vars.PRIME_TUBE_FIREBASE_APP_ID }}
+      PRIME_TUBE_FIREBASE_PROJECT_ID: ${{ vars.PRIME_TUBE_FIREBASE_PROJECT_ID }}
+      PRIME_TUBE_FIREBASE_SENDER_ID: ${{ vars.PRIME_TUBE_FIREBASE_SENDER_ID }}
+      PRIME_TUBE_GOOGLE_WEB_CLIENT_ID: ${{ vars.PRIME_TUBE_GOOGLE_WEB_CLIENT_ID }}
+      RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+      STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Android static release gate (identity, backup, network policy, signing wiring)
+        run: node scripts/android-release-gate.mjs
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: 21
-      - name: Add swap memory
-        run: |
-          sudo swapoff -a || true
-          sudo fallocate -l 10G /swapfile
-          sudo chmod 600 /swapfile
-          sudo mkswap /swapfile
-          sudo swapon /swapfile
-          free -h
-      - name: Low-memory Gradle settings
+          java-version: '21'
+          cache: gradle
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Configure Gradle memory
         run: |
           mkdir -p ~/.gradle
           cat > ~/.gradle/gradle.properties <<'EOP'
@@ -37,14 +55,68 @@ jobs:
           org.gradle.caching=true
           kotlin.incremental=false
           EOP
-      - name: Skip R8 shrinking (saves memory and time)
+      - name: Validate optional Firebase bridge configuration
+        shell: bash
         run: |
-          sed -i 's/isMinifyEnabled = true/isMinifyEnabled = false/; s/isShrinkResources = true/isShrinkResources = false/' app/build.gradle.kts
-      - uses: gradle/actions/setup-gradle@v4
-      - run: chmod +x gradlew
-      - name: Build signed release APK
-        run: ./gradlew :app:assembleGithubRelease --stacktrace
-      - uses: actions/upload-artifact@v4
+          if [[ "$PRIME_TUBE_ADMIN_BRIDGE_ENABLED" == "true" ]]; then
+            for name in PRIME_TUBE_ADMIN_API_BASE_URL PRIME_TUBE_FIREBASE_API_KEY PRIME_TUBE_FIREBASE_APP_ID PRIME_TUBE_FIREBASE_PROJECT_ID PRIME_TUBE_FIREBASE_SENDER_ID PRIME_TUBE_GOOGLE_WEB_CLIENT_ID; do
+              if [[ -z "${!name}" ]]; then echo "Missing required GitHub repository variable: $name" >&2; exit 1; fi
+            done
+          fi
+      - name: Restore release signing key without exposing credentials
+        shell: bash
+        run: |
+          any=0
+          for name in RELEASE_KEYSTORE_BASE64 STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [[ -n "${!name}" ]]; then any=1; fi
+          done
+          if [[ "$any" == "1" ]]; then
+            for name in RELEASE_KEYSTORE_BASE64 STORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+              if [[ -z "${!name}" ]]; then echo "Signing configuration incomplete: $name is missing" >&2; exit 1; fi
+            done
+            printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > release.keystore
+            chmod 600 release.keystore
+            keytool -list -keystore release.keystore -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+            echo "Release signing key loaded; key material is not logged or uploaded."
+          else
+            echo "::warning::No release signing secrets configured. Release APK artifacts will be UNSIGNED and must not be distributed or used for OTA."
+          fi
+      - name: Restore google-services.json (optional secret)
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [[ -n "$GOOGLE_SERVICES_JSON_BASE64" ]]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/src/github/google-services.json
+            chmod 600 app/src/github/google-services.json
+            python3 -c "import json; json.load(open('app/src/github/google-services.json'))"
+            echo "google-services.json restored for the github flavor (never committed or uploaded)."
+          else
+            echo "GOOGLE_SERVICES_JSON_BASE64 not set; building without google-services.json."
+          fi
+      - name: FOSS flavor must not contain Firebase or Google Services
+        run: |
+          chmod +x ./gradlew
+          ./gradlew --no-daemon --max-workers=2 --stacktrace -q :app:dependencies --configuration fossReleaseRuntimeClasspath > "$RUNNER_TEMP/foss-deps.txt"
+          if grep -Ei 'com\.google\.firebase|com\.google\.android\.gms|play-services|credentials-play-services|googleid' "$RUNNER_TEMP/foss-deps.txt"; then
+            echo "FOSS runtime classpath contains Firebase/Google Services (matches above)" >&2; exit 1
+          fi
+          echo "FOSS runtime classpath is free of Firebase/Google Services."
+      - name: GitHub release unit tests
+        run: ./gradlew --no-daemon --max-workers=2 --stacktrace :app:testGithubReleaseUnitTest
+      - name: Assemble ONE universal GitHub release APK (R8 on, no ABI splits)
+        run: ./gradlew --no-daemon --max-workers=2 --stacktrace :app:assembleGithubRelease -PprimeUniversalOnly=true
+      - name: Exactly one APK must exist
+        run: |
+          shopt -s nullglob
+          apks=(app/build/outputs/apk/github/release/*.apk)
+          if [[ "${#apks[@]}" -ne 1 ]]; then echo "Expected exactly one APK, found ${#apks[@]}" >&2; exit 1; fi
+          echo "APK: ${apks[0]}"
+      - name: Upload universal APK
+        uses: actions/upload-artifact@v4
         with:
-          name: PrimeTube-apk
+          name: prime-tube-github-universal-${{ github.sha }}
+          if-no-files-found: error
           path: app/build/outputs/apk/github/release/*.apk
+      - name: Remove signing key and google-services.json
+        if: always()
+        run: rm -f release.keystore app/src/github/google-services.json

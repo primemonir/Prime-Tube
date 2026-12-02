@@ -227,3 +227,7 @@ project-operated proxy or relay in between.
   engine runs entirely on device.
 - No sharing of the device's media library. `MediaStore` results are read for display and playback
   and are not transmitted.
+
+
+## Optional Prime Tube Admin device status
+If you explicitly enable **Share basic device status** in Settings → Diagnostics, Prime Tube may send an app-scoped Firebase Installation ID, your authenticated Firebase UID, app version, consent state and basic online heartbeat to the Prime Tube Admin service. This is used only for device registration and operational status. It does not include watch history, search history, precise location, crash logs, media files or local profile contents. You can revoke this consent at any time in the same setting; the app sends a server-side revocation when connectivity and authentication are available and stops scheduled heartbeat work immediately.

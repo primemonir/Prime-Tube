@@ -1,5 +1,6 @@
 package io.github.aedev.flow.ui.screens.settings.index
 
+import io.github.aedev.flow.BuildConfig
 import io.github.aedev.flow.R
 import io.github.aedev.flow.ui.components.settings.SettingEntry
 import io.github.aedev.flow.ui.components.settings.SettingsDestination
@@ -34,6 +35,12 @@ internal object DiagnosticsIndex {
             R.string.settings_diagnostics_reset_summary,
         )
     val clearCrashes = entry("clear_crashes", R.string.diagnostics_clear_crashes, R.string.diagnostics_tab_crashes)
+    val adminDiagnostics = entry("admin_diagnostics", R.string.settings_diagnostics_admin_bridge, R.string.settings_section_prime_tube_admin, R.string.settings_diagnostics_admin_bridge_summary)
+    val adminDiagnosticsInfo = entry("admin_diagnostics_info", R.string.settings_diagnostics_admin_bridge_info, R.string.settings_section_prime_tube_admin)
+    val adminConnect = entry("admin_connect", R.string.settings_diagnostics_admin_connect, R.string.settings_section_prime_tube_admin)
+    val adminPush = entry("admin_push", R.string.settings_diagnostics_admin_push, R.string.settings_section_prime_tube_admin, R.string.settings_diagnostics_admin_push_summary)
+    val adminOtaCheck = entry("admin_ota_check", R.string.settings_diagnostics_admin_ota_check, R.string.settings_section_prime_tube_admin)
+    val adminOtaDownload = entry("admin_ota_download", R.string.settings_diagnostics_admin_ota_download, R.string.settings_section_prime_tube_admin)
     val recordSnapshots =
         entry(
             "record_snapshots",
@@ -50,14 +57,7 @@ internal object DiagnosticsIndex {
         )
 
     val all =
-        listOf(
-            model,
-            android,
-            appVersion,
-            copy,
-            share,
-            resetSession,
-            recordSnapshots,
-            exportSnapshot,
-        )
+        listOf(model, android, appVersion, copy, share, resetSession) +
+            (if (BuildConfig.FLAVOR == "github") listOf(adminDiagnostics, adminDiagnosticsInfo, adminConnect, adminPush, adminOtaCheck, adminOtaDownload) else emptyList()) +
+            listOf(recordSnapshots, exportSnapshot)
 }

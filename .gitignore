@@ -49,3 +49,8 @@ Flow-desktop/
 
 # macOS Finder metadata
 .DS_Store
+
+# Signing material and Firebase client config must stay outside source archives
+*.keystore
+*.jks
+google-services.json

@@ -92,6 +92,23 @@ interface DownloadDao {
         status: DownloadItemStatus,
     )
 
+    // The three below are what a pause, resume or retry button reaches. Each only moves the file rows
+    // that are in a state it applies to, in one statement, so a button pressed late (a stale
+    // notification, or the download finishing at that moment) can never turn a COMPLETED row back
+    // into a waiting one, which would queue the finished file for download again.
+
+    /** A pause reaches only a download that is waiting or running. */
+    @Query("UPDATE download_items SET status = 'PAUSED' WHERE videoId = :videoId AND status IN ('PENDING', 'DOWNLOADING')")
+    suspend fun pauseItems(videoId: String)
+
+    /** A resume reaches only a paused download. */
+    @Query("UPDATE download_items SET status = 'PENDING' WHERE videoId = :videoId AND status = 'PAUSED'")
+    suspend fun resumeItems(videoId: String)
+
+    /** A retry reaches only a failed download. */
+    @Query("UPDATE download_items SET status = 'PENDING' WHERE videoId = :videoId AND status = 'FAILED'")
+    suspend fun retryItems(videoId: String)
+
     @Query("UPDATE download_items SET downloadedBytes = :downloadedBytes, totalBytes = :totalBytes, status = :status WHERE id = :itemId")
     suspend fun updateItemFull(
         itemId: Int,

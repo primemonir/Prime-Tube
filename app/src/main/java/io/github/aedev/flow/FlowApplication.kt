@@ -125,6 +125,8 @@ class FlowApplication :
         ProfileWebView.applySuffix(this)
         super.onCreate()
         appContext = applicationContext
+        io.github.aedev.flow.adminbridge.PrimeTubeFirebase.initialize(this)
+        io.github.aedev.flow.adminbridge.PrimeTubeFirebase.refreshMaintenanceAdminClaim(this)
         linkedForeground.install()
         breakReminderTimer.install()
         YouTube.cacheDirectory = cacheDir.resolve("innertube_http_cache")

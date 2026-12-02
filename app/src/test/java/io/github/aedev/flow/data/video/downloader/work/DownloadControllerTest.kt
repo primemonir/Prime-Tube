@@ -159,6 +159,39 @@ class DownloadControllerTest {
         }
 
     @Test
+    fun `pause only reaches waiting or running rows and never rewrites a status directly`() =
+        runTest {
+            controller.pause("song").join()
+
+            coVerify(exactly = 1) { dao.pauseItems("song") }
+            coVerify(exactly = 0) { dao.updateAllItemsStatus(any(), any()) }
+        }
+
+    @Test
+    fun `resume only reaches paused rows, then runs the queue`() =
+        runTest {
+            controller.resume("song").join()
+
+            coVerify(exactly = 1) { dao.resumeItems("song") }
+            coVerify(exactly = 0) { dao.updateAllItemsStatus(any(), any()) }
+            verify(
+                exactly = 1,
+            ) { workManager.enqueueUniqueWork(DownloadQueueWorker.UNIQUE_NAME, ExistingWorkPolicy.KEEP, any<OneTimeWorkRequest>()) }
+        }
+
+    @Test
+    fun `retry only reaches failed rows, then runs the queue`() =
+        runTest {
+            controller.retry("song").join()
+
+            coVerify(exactly = 1) { dao.retryItems("song") }
+            coVerify(exactly = 0) { dao.updateAllItemsStatus(any(), any()) }
+            verify(
+                exactly = 1,
+            ) { workManager.enqueueUniqueWork(DownloadQueueWorker.UNIQUE_NAME, ExistingWorkPolicy.KEEP, any<OneTimeWorkRequest>()) }
+        }
+
+    @Test
     fun `a failed or paused download is queued again over its old row`() =
         runTest {
             coEvery { dao.getDownloadWithItems("song") } returns existing(DownloadItemStatus.FAILED)

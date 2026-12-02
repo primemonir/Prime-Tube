@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Scoped network policy.
+
+  base-config keeps cleartext allowed ONLY because the app legitimately talks to
+  user-chosen LAN endpoints that cannot be enumerated at build time:
+    - DLNA/UPnP renderer description + SOAP control URLs (private IPs, http://)
+    - user-configured WebDAV / self-hosted servers on a local network
+  Network Security Config cannot match IP ranges, so these cannot be allowlisted.
+
+  Every Google, Firebase, GitHub-release and Prime Tube Admin host is HTTPS-only,
+  including subdomains. System CAs only; user-installed CAs are not trusted.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">primetubedash.netlify.app</domain>
+        <domain includeSubdomains="true">netlify.app</domain>
+        <domain includeSubdomains="true">googleapis.com</domain>
+        <domain includeSubdomains="true">firebaseio.com</domain>
+        <domain includeSubdomains="true">firebaseapp.com</domain>
+        <domain includeSubdomains="true">google.com</domain>
+        <domain includeSubdomains="true">gstatic.com</domain>
+        <domain includeSubdomains="true">youtube.com</domain>
+        <domain includeSubdomains="true">googlevideo.com</domain>
+        <domain includeSubdomains="true">ytimg.com</domain>
+        <domain includeSubdomains="true">github.com</domain>
+        <domain includeSubdomains="true">githubusercontent.com</domain>
+    </domain-config>
+</network-security-config>
