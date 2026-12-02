@@ -158,3 +158,14 @@ no_backup_dir	profiles/<id>/pending_restore.zip	main:data/profile/ProfileSlices.
 cache_dir	held_link/	main:data/profile/SwitchIntentQueue.kt	CACHE	-	A playlist file shared during a switch, kept for the next profile to open; replaced by the next one.
 files_dir	profile_avatars/	main:data/profile/ProfileAvatarPhotos.kt	DEVICE	-	Avatar photos of every profile, named by profile id, beside the registry that lists them; backed up with it and deleted with the profile.
 cache_dir	master_live_slice.zip	main:data/profile/ProfileSlices.kt	CACHE	-	The running profile exported while a master backup is put together; deleted once the backup is written.
+shared_prefs	prime_tube_remote_runtime	main:adminbridge/RemoteConfigRuntimeState.kt	DEVICE	-	Server-pushed runtime policy snapshot for this install.
+shared_prefs	prime_tube_remote_runtime	main:ui/FlowApp.kt	DEVICE	-	Server-pushed runtime policy snapshot for this install.
+shared_prefs	prime_tube_remote_runtime	github:adminbridge/RemoteConfigRuntimeApplier.kt	DEVICE	-	Server-pushed runtime policy snapshot for this install.
+shared_prefs	prime_tube_remote_runtime	github:adminbridge/PrimeTubeFirebase.kt	DEVICE	-	Server-pushed runtime policy snapshot for this install.
+shared_prefs	prime_tube_remote_config	github:adminbridge/RemoteConfigRuntimeApplier.kt	DEVICE	-	Last known good remote config and applied command id for this install.
+shared_prefs	prime_tube_remote_config	github:adminbridge/AdminBridgeRemoteConfigWorker.kt	DEVICE	-	Last known good remote config and applied command id for this install.
+shared_prefs	prime_tube_admin_ota	github:adminbridge/AdminBridgeOtaCheckWorker.kt	DEVICE	-	Admin OTA check state for this install.
+shared_prefs	prime_tube_admin_bridge	github:adminbridge/AdminBridgeConsent.kt	DEVICE	-	Admin bridge consent state for this install.
+shared_prefs	prime_tube_push_bridge	github:adminbridge/AdminBridgePush.kt	DEVICE	-	Admin push bridge registration state for this install.
+shared_prefs	prime_tube_consent_revocation_queue	github:adminbridge/ConsentRevocationQueue.kt	DEVICE	-	Queued consent revocations for this install.
+shared_prefs	prime_tube_ota_install	github:updater/AppUpdateInstaller.kt	DEVICE	-	OTA install session state for this install.
