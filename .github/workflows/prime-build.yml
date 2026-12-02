@@ -33,18 +33,18 @@ jobs:
       KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
       KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
         with:
           node-version: 22
       - name: Android static release gate (identity, backup, network policy, signing wiring)
         run: node scripts/android-release-gate.mjs
-      - uses: actions/setup-java@v5
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
           cache: gradle
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v6
       - name: Configure Gradle memory
         run: |
           mkdir -p ~/.gradle
@@ -105,7 +105,7 @@ jobs:
         run: ./gradlew --no-daemon --max-workers=2 --stacktrace :app:testGithubReleaseUnitTest
       - name: Upload unit test reports on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: unit-test-reports-${{ github.sha }}
           if-no-files-found: ignore
@@ -121,7 +121,7 @@ jobs:
           if [[ "${#apks[@]}" -ne 1 ]]; then echo "Expected exactly one APK, found ${#apks[@]}" >&2; exit 1; fi
           echo "APK: ${apks[0]}"
       - name: Upload universal APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: prime-tube-github-universal-${{ github.sha }}
           if-no-files-found: error
