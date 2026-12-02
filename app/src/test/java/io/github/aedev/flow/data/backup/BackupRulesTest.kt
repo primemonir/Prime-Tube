@@ -80,6 +80,7 @@ class BackupRulesTest {
             "playback_errors",
             "flow_file_tombstones",
             "music_home_cache_prefs",
+            "prime_tube_remote_runtime",
         )
 
     private fun includes(
