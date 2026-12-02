@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageInstaller
 import android.net.Uri
 import android.os.Build
+import org.json.JSONObject
 import android.provider.Settings
 import androidx.work.BackoffPolicy
 import androidx.work.Constraints
@@ -21,6 +22,8 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.data.update.AppRelease
 import io.github.aedev.flow.data.update.UpdateDownload
 import io.github.aedev.flow.data.update.UpdateFailure
+import io.github.aedev.flow.data.update.ReleaseApk
+import io.github.aedev.flow.adminbridge.AdminBridgeOtaStore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -52,7 +55,19 @@ class AppUpdateInstaller
 
         val isAvailable: Boolean = true
 
-        fun download(release: AppRelease) {
+        init {
+            val prefs = context.getSharedPreferences("prime_tube_ota_install", Context.MODE_PRIVATE)
+            val restored = runCatching { OtaInstallLifecycle.State.valueOf(prefs.getString("state", "IDLE")!!) }.getOrDefault(OtaInstallLifecycle.State.IDLE)
+            val recovered = OtaInstallLifecycle.transition(restored, OtaInstallLifecycle.Event.PROCESS_DEATH)
+            if (recovered != restored) {
+                if (restored == OtaInstallLifecycle.State.SESSION_CREATED) {
+                    prefs.getInt("session_id", -1).takeIf { it >= 0 }?.let { runCatching { context.packageManager.packageInstaller.abandonSession(it) } }
+                }
+                prefs.edit().putString("state", recovered.name).putLong("updated_at", System.currentTimeMillis()).commit()
+            }
+        }
+
+        fun download(release: AppRelease, signingCertificateSha256: String? = null) {
             val apk = release.apk ?: return
             UpdateFiles.clean(context, keepVersion = null)
             val request =
@@ -62,6 +77,7 @@ class AppUpdateInstaller
                             UpdateDownloadWorker.KEY_URL to apk.url,
                             UpdateDownloadWorker.KEY_SHA256 to apk.sha256,
                             UpdateDownloadWorker.KEY_VERSION to release.version,
+                            UpdateDownloadWorker.KEY_SIGNING_CERT_SHA256 to signingCertificateSha256,
                         ),
                     ).addTag(tagFor(release.version))
                     .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
@@ -71,12 +87,35 @@ class AppUpdateInstaller
             WorkManager.getInstance(context).enqueueUniqueWork(WORK_NAME, ExistingWorkPolicy.REPLACE, request)
         }
 
+        /** Starts an Admin-published OTA only after the UI explicitly asks for the pending update. */
+        fun downloadPendingAdminOta(): Boolean {
+            val manifest = AdminBridgeOtaStore.pending(context) ?: return false
+            val version = manifest.optString("versionName")
+            val url = manifest.optString("downloadUrl")
+            val sha = manifest.optString("sha256")
+            val cert = manifest.optString("signingCertificateSha256")
+            if (version.isBlank() || url.isBlank() || sha.isBlank() || cert.isBlank()) return false
+            val release = AppRelease(
+                version = version,
+                tag = "admin-$version",
+                notes = "Prime Tube Admin release",
+                publishedAt = null,
+                pageUrl = url,
+                apk = ReleaseApk(name = "prime-tube-$version.apk", url = url, sizeBytes = 0L, sha256 = sha),
+            )
+            download(release, cert)
+            return true
+        }
+
         fun cancel() {
             WorkManager.getInstance(context).cancelUniqueWork(WORK_NAME)
         }
 
         fun state(version: String): Flow<UpdateDownload> =
             WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(WORK_NAME).map { infos ->
+                val installPrefs = context.getSharedPreferences("prime_tube_ota_install", Context.MODE_PRIVATE)
+                val installState = runCatching { OtaInstallLifecycle.State.valueOf(installPrefs.getString("state", "IDLE")!!) }.getOrDefault(OtaInstallLifecycle.State.IDLE)
+                if (installPrefs.getString("version", null) == version && installState in setOf(OtaInstallLifecycle.State.SESSION_CREATED, OtaInstallLifecycle.State.SUBMITTED, OtaInstallLifecycle.State.WAITING_FOR_USER) && System.currentTimeMillis() - installPrefs.getLong("started_at", System.currentTimeMillis()) > TimeUnit.HOURS.toMillis(24)) recordInstallerResult(OtaInstallLifecycle.Event.TIMEOUT)
                 val info = infos.lastOrNull { tagFor(version) in it.tags }
                 val ready = UpdateFiles.apkFile(context, version).exists()
                 when (info?.state) {
@@ -120,10 +159,11 @@ class AppUpdateInstaller
                         setAppPackageName(context.packageName)
                         setSize(apk.length())
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                            setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+                            setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_REQUIRED)
                         }
                     }
                 val sessionId = installer.createSession(params)
+                recordInstallState(version, OtaInstallLifecycle.State.SESSION_CREATED, sessionId)
                 installer.openSession(sessionId).use { session ->
                     session.openWrite(apk.name, 0, apk.length()).use { output ->
                         apk.inputStream().use { it.copyTo(output) }
@@ -138,14 +178,31 @@ class AppUpdateInstaller
                         )
                     session.commit(callback.intentSender)
                 }
+                recordInstallState(version, OtaInstallLifecycle.State.SUBMITTED)
                 true
             }
 
         /** Forgets downloads for anything but [keepVersion], e.g. once an update has been installed. */
         fun clean(keepVersion: String?) = UpdateFiles.clean(context, keepVersion)
 
+        internal fun recordInstallerResult(event: OtaInstallLifecycle.Event) {
+            val prefs = context.getSharedPreferences("prime_tube_ota_install", Context.MODE_PRIVATE)
+            val version = prefs.getString("version", null) ?: return
+            val current = runCatching { OtaInstallLifecycle.State.valueOf(prefs.getString("state", "IDLE")!!) }.getOrDefault(OtaInstallLifecycle.State.IDLE)
+            val next = OtaInstallLifecycle.transition(current, event)
+            prefs.edit().putString("state", next.name).putLong("updated_at", System.currentTimeMillis()).commit()
+            if (next == OtaInstallLifecycle.State.REJECTED || next == OtaInstallLifecycle.State.CANCELLED || next == OtaInstallLifecycle.State.TIMED_OUT) _installFailed.value = true
+        }
+
+        private fun recordInstallState(version: String, state: OtaInstallLifecycle.State, sessionId: Int) {
+            context.getSharedPreferences("prime_tube_ota_install", Context.MODE_PRIVATE).edit()
+                .putString("version", version).putString("state", state.name).putInt("session_id", sessionId)
+                .putLong("started_at", System.currentTimeMillis()).putLong("updated_at", System.currentTimeMillis()).commit()
+        }
+
         internal fun reportInstallFailure() {
             _installFailed.value = true
+            recordInstallerResult(OtaInstallLifecycle.Event.REJECT)
         }
 
         private fun tagFor(version: String) = "app-update-$version"

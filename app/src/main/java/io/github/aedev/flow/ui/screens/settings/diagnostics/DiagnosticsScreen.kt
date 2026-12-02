@@ -1,12 +1,17 @@
 package io.github.aedev.flow.ui.screens.settings.diagnostics
 
 import android.content.Intent
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Android
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -77,6 +82,9 @@ internal fun DiagnosticsScreen(
     val session by viewModel.session.collectAsStateWithLifecycle()
     val crashes by viewModel.crashes.collectAsStateWithLifecycle()
     val snapshotCount by viewModel.snapshotCount.collectAsStateWithLifecycle()
+    val adminDiagnosticsConsent by viewModel.adminDiagnosticsConsent.collectAsStateWithLifecycle()
+    val adminConnected by viewModel.adminConnected.collectAsStateWithLifecycle()
+    val adminPushOptIn by viewModel.adminPushOptIn.collectAsStateWithLifecycle()
     val profileState by viewModel.profileState.collectAsStateWithLifecycle()
     var profileToDelete by remember { mutableStateOf<Profile?>(null) }
     val newProfileName = stringResource(R.string.diagnostics_profile_new_name, (profileState?.profiles?.size ?: 0) + 1)
@@ -140,6 +148,53 @@ internal fun DiagnosticsScreen(
                 showChevron = false,
                 onClick = { dialog = DiagnosticsDialog.RESET_SESSION },
             )
+        }
+        if (BuildConfig.FLAVOR == "github") {
+            group(key = "diagnostics.admin_bridge", header = R.string.settings_section_prime_tube_admin) {
+                switch(
+                    DiagnosticsIndex.adminDiagnostics,
+                    checked = adminDiagnosticsConsent,
+                    onCheckedChange = viewModel::setAdminDiagnosticsConsent,
+                    enabled = viewModel.canEnableAdminDiagnostics || adminDiagnosticsConsent,
+                    icon = Icons.Outlined.Info,
+                )
+                nav(
+                DiagnosticsIndex.adminConnect,
+                icon = Icons.Outlined.AccountCircle,
+                value = if (adminConnected) stringResource(R.string.settings_diagnostics_admin_connected) else stringResource(R.string.settings_diagnostics_admin_connect),
+                showChevron = false,
+                onClick = {
+                    if (adminConnected) scope.launch {
+                        try { viewModel.disconnectAdmin() } catch (error: Exception) {
+                            snackbarHostState.showSnackbar(error.message ?: "Could not safely disconnect")
+                        }
+                    } else scope.launch {
+                        try { viewModel.connectAdmin(context.findActivity() ?: error("Activity context unavailable")) } catch (error: Exception) {
+                            snackbarHostState.showSnackbar(error.message ?: "Google sign-in failed")
+                        }
+                    }
+                },
+            )
+            switch(
+                DiagnosticsIndex.adminPush,
+                checked = adminPushOptIn,
+                onCheckedChange = viewModel::setAdminPushOptIn,
+                enabled = viewModel.canEnableAdminPush || adminPushOptIn,
+                icon = Icons.Outlined.Notifications,
+            )
+            nav(DiagnosticsIndex.adminOtaCheck, icon = Icons.Outlined.Info, showChevron = false, enabled = adminConnected, onClick = {
+                scope.launch {
+                    try {
+                        val available = viewModel.checkAdminOta()
+                        snackbarHostState.showSnackbar(if (available) "A verified Admin update is available" else "No eligible Admin update is available")
+                    } catch (error: Exception) { snackbarHostState.showSnackbar(error.message ?: "Update check failed") }
+                }
+            })
+            nav(DiagnosticsIndex.adminOtaDownload, icon = Icons.Outlined.FileDownload, showChevron = false, enabled = adminConnected, onClick = {
+                snackbarHostState.showSnackbar(if (viewModel.downloadAdminOta()) "Verified update download queued. Review and install it from the update screen." else "No verified update is ready to download")
+            })
+            info(DiagnosticsIndex.adminDiagnosticsInfo, stringResource(R.string.settings_diagnostics_admin_bridge_info))
+            }
         }
         group(key = "diagnostics.snapshots", header = R.string.settings_section_home_snapshots) {
             switch(
@@ -291,4 +346,10 @@ private fun DiagnosticsConfirmDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
     )
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

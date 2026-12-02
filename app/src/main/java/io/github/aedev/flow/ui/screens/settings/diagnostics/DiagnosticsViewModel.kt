@@ -1,11 +1,15 @@
 package io.github.aedev.flow.ui.screens.settings.diagnostics
 
 import android.content.Context
+import android.app.Activity
 import android.net.Uri
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.data.local.PlayerPreferences
+import io.github.aedev.flow.adminbridge.AdminBridgeConsent
+import io.github.aedev.flow.adminbridge.AdminBridgeAccountBridge
+import io.github.aedev.flow.adminbridge.AdminBridgePushConsent
 import io.github.aedev.flow.data.profile.ActiveProfile
 import io.github.aedev.flow.data.profile.ProfileRegistryState
 import io.github.aedev.flow.data.profile.ProfileRepository
@@ -47,6 +51,41 @@ class DiagnosticsViewModel
         private var sessionText = ""
 
         val recordingSnapshots: StateFlow<Boolean> = preferences.homeSnapshotRecording.asState(false)
+
+        private val _adminDiagnosticsConsent = MutableStateFlow(AdminBridgeConsent.isGranted(context))
+        val adminDiagnosticsConsent: StateFlow<Boolean> = _adminDiagnosticsConsent.asStateFlow()
+        val canEnableAdminDiagnostics: Boolean get() = AdminBridgeConsent.canEnable(context)
+        private val _adminConnected = MutableStateFlow(AdminBridgeAccountBridge.isConnected(context))
+        val adminConnected: StateFlow<Boolean> = _adminConnected.asStateFlow()
+        private val _adminPushOptIn = MutableStateFlow(AdminBridgePushConsent.isGranted(context))
+        val adminPushOptIn: StateFlow<Boolean> = _adminPushOptIn.asStateFlow()
+        val canEnableAdminPush: Boolean get() = AdminBridgeAccountBridge.isConnected(context) && AdminBridgePushConsent.hasRuntimePermission(context)
+
+        suspend fun connectAdmin(activity: Activity) {
+            AdminBridgeAccountBridge.signIn(activity)
+            _adminConnected.value = true
+        }
+
+        suspend fun disconnectAdmin() {
+            AdminBridgeAccountBridge.signOut(context)
+            _adminConnected.value = false
+            _adminDiagnosticsConsent.value = false
+            _adminPushOptIn.value = false
+        }
+
+        fun setAdminPushOptIn(enabled: Boolean) {
+            if (enabled && !canEnableAdminPush) return
+            AdminBridgePushConsent.setGranted(context, enabled)
+            _adminPushOptIn.value = enabled
+        }
+
+        suspend fun checkAdminOta(): Boolean = AdminBridgeAccountBridge.checkForOta(context)
+        fun downloadAdminOta(): Boolean = AdminBridgeAccountBridge.downloadPendingOta(context)
+
+        fun setAdminDiagnosticsConsent(enabled: Boolean) = write {
+            val accepted = AdminBridgeConsent.setGranted(context, enabled)
+            if (accepted) _adminDiagnosticsConsent.value = enabled
+        }
 
         private val _snapshotCount = MutableStateFlow(0)
         val snapshotCount: StateFlow<Int> = _snapshotCount.asStateFlow()

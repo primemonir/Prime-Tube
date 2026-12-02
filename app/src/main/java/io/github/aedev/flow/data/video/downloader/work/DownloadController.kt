@@ -94,12 +94,22 @@ class DownloadController
             onResult: (EnqueueOutcome) -> Unit = {},
         ): Job = scope.launch { onResult(enqueue(request, replaceExisting)) }
 
-        fun pause(videoId: String) = setStatus(videoId, DownloadItemStatus.PAUSED)
+        /** Pauses a waiting or running download. A finished one is left as it is. */
+        fun pause(videoId: String): Job = scope.launch { downloadDao.pauseItems(videoId) }
 
-        fun resume(videoId: String) = setStatus(videoId, DownloadItemStatus.PENDING)
+        /** Queues a paused download again. Anything that is not paused is left as it is. */
+        fun resume(videoId: String): Job =
+            scope.launch {
+                downloadDao.resumeItems(videoId)
+                kick()
+            }
 
         /** Starts a failed download again from its stored request; blocks already on disk are reused. */
-        fun retry(videoId: String) = setStatus(videoId, DownloadItemStatus.PENDING)
+        fun retry(videoId: String): Job =
+            scope.launch {
+                downloadDao.retryItems(videoId)
+                kick()
+            }
 
         /**
          * Stops [videoId] and removes it with everything it wrote. The queue sees the row go and stops
@@ -148,15 +158,6 @@ class DownloadController
             scope.launch {
                 WorkManager.getInstance(context).cancelUniqueWork(DownloadQueueWorker.UNIQUE_NAME)
                 if (downloadDao.hasQueuedDownloads()) kick()
-            }
-
-        private fun setStatus(
-            videoId: String,
-            status: DownloadItemStatus,
-        ): Job =
-            scope.launch {
-                downloadDao.updateAllItemsStatus(videoId, status)
-                if (status == DownloadItemStatus.PENDING) kick()
             }
 
         private fun rowFor(request: DownloadRequest): DownloadEntity {

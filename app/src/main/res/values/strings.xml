@@ -4307,6 +4307,10 @@
     <string name="settings_diagnostics_copy_summary">Device details, warnings and crash reports</string>
     <string name="settings_diagnostics_share_summary">Send the report to another app</string>
     <string name="settings_diagnostics_reset_summary">Try this if videos stop or won\'t play</string>
+    <string name="settings_section_prime_tube_admin">Prime Tube Admin</string>
+    <string name="settings_diagnostics_admin_bridge">Share basic device status</string>
+    <string name="settings_diagnostics_admin_bridge_summary">Optional device registration and online status for the Prime Tube Admin dashboard</string>
+    <string name="settings_diagnostics_admin_bridge_info">When enabled, Prime Tube sends an app-scoped Firebase Installation ID, your authenticated Firebase UID, app version and basic online status. It does not send watch history, search history, precise location, crash logs or media. You can turn this off at any time. Requires a configured Firebase Android app and a signed-in Firebase account.</string>
     <string name="settings_section_home_snapshots">Home snapshots</string>
     <string name="diagnostics_record_home_snapshots">Record Home snapshots</string>
     <string name="settings_diagnostics_record_snapshots_summary">Keeps your last 3 Home loads on this device for a recommendation report</string>
@@ -4853,4 +4857,12 @@
     <string name="settings_floating_nav_bar_subtitle">A rounded bar that floats above the content. Turn off for the classic full-width bar.</string>
     <string name="settings_nav_bar_haptics_title">Navigation haptics</string>
     <string name="settings_nav_bar_haptics_subtitle">A light tick when you switch tabs.</string>
+
+    <string name="settings_diagnostics_admin_connect">Connect Google account</string>
+    <string name="settings_diagnostics_admin_connected">Connected · Tap to disconnect</string>
+    <string name="settings_diagnostics_admin_push">Admin push notifications</string>
+    <string name="settings_diagnostics_admin_push_summary">Allow Prime Tube Admin to send notifications to this installation. Android notification permission is also required.</string>
+
+    <string name="settings_diagnostics_admin_ota_check">Check Admin release</string>
+    <string name="settings_diagnostics_admin_ota_download">Download verified Admin update</string>
 </resources>

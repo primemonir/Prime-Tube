@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -26,6 +29,9 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import io.github.aedev.flow.MainActivity
+import io.github.aedev.flow.adminbridge.RemoteConfigRuntimeSnapshot
+import io.github.aedev.flow.adminbridge.RemoteConfigRuntimePolicy
+import io.github.aedev.flow.adminbridge.LocalRemoteNewPlayerEnabled
 import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.data.profile.PendingSlice
 import io.github.aedev.flow.data.recommendation.FlowNeuroEngine
@@ -141,8 +147,30 @@ fun FlowApp(
             categories = isCategoriesNavigationEnabled,
             downloads = isDownloadsNavigationEnabled,
         )
-    val navigationTabs = remember(navTabOrder, navigationVisibility) { visibleFlowTabs(navTabOrder, navigationVisibility) }
-    val defaultTab = resolveDefaultFlowTab(defaultNavTabIndex, navTabOrder, navigationVisibility)
+    val remoteRuntime by produceState(initialValue = RemoteConfigRuntimeSnapshot.read(context), context) {
+        val prefs = context.getSharedPreferences("prime_tube_remote_runtime", android.content.Context.MODE_PRIVATE)
+        val listener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, _ -> value = RemoteConfigRuntimeSnapshot.read(context) }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        value = RemoteConfigRuntimeSnapshot.read(context)
+        awaitDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    val localNavigationTabs = remember(navTabOrder, navigationVisibility) { visibleFlowTabs(navTabOrder, navigationVisibility) }
+    val remoteAllowed = remember(remoteRuntime.navTabs, remoteRuntime.featureFlags) {
+        remoteRuntime.navTabs.mapNotNull { name -> FlowTab.entries.firstOrNull { it.name == name } }.toSet()
+    }
+    val navigationTabs = remember(localNavigationTabs, remoteRuntime.navTabs, remoteRuntime.featureFlags) {
+        RemoteConfigRuntimePolicy.visibleTabs(localNavigationTabs.map { it.name }, remoteRuntime.navTabs, remoteRuntime.featureFlags)
+            .mapNotNull { name -> FlowTab.entries.firstOrNull { it.name == name } }
+    }
+    val effectiveVisibility = navigationVisibility.copy(
+        home = navigationVisibility.home && (remoteAllowed.isEmpty() || FlowTab.Home in remoteAllowed),
+        shorts = navigationVisibility.shorts && remoteRuntime.featureFlags["shorts"] != false && (remoteAllowed.isEmpty() || FlowTab.Shorts in remoteAllowed),
+        music = navigationVisibility.music && remoteRuntime.featureFlags["music"] != false && (remoteAllowed.isEmpty() || FlowTab.Music in remoteAllowed),
+        downloads = navigationVisibility.downloads && remoteRuntime.featureFlags["downloads"] != false && (remoteAllowed.isEmpty() || FlowTab.Downloads in remoteAllowed),
+        categories = navigationVisibility.categories && remoteRuntime.featureFlags["explore"] != false && (remoteAllowed.isEmpty() || FlowTab.Explore in remoteAllowed),
+        search = navigationVisibility.search && (remoteAllowed.isEmpty() || FlowTab.Search in remoteAllowed),
+    )
+    val defaultTab = resolveDefaultFlowTab(defaultNavTabIndex, navTabOrder, effectiveVisibility)
     val defaultStartRoute = defaultTab.route
     val currentNavigationTabs by rememberUpdatedState(navigationTabs)
     val currentStartRoute by rememberUpdatedState(defaultStartRoute)
@@ -535,6 +563,7 @@ fun FlowApp(
                                     LocalFlowBottomInsets provides bottomInsets,
                                     LocalFlowSnackbarHostState provides snackbarHostState,
                                     LocalStatusBarHero provides statusBarHero,
+                                    LocalRemoteNewPlayerEnabled provides RemoteConfigRuntimePolicy.featureEnabled("newPlayer", remoteRuntime.featureFlags),
                                 ) {
                                     if (needsOnboarding == false) SubscriptionBellAlerts(snackbarHostState)
                                     LinkedSyncAlerts(snackbarHostState)
@@ -628,5 +657,14 @@ fun FlowApp(
             enabled = needsOnboarding == false && !isInPipMode && !playerVisible,
             onNavigateToDonations = { navController.navigate("donations") },
         )
+
+        if (remoteRuntime.maintenanceEnabled && !remoteRuntime.maintenanceAdmin && needsOnboarding == false) {
+            AlertDialog(
+                onDismissRequest = {},
+                title = { Text("Prime Tube maintenance") },
+                text = { Text(remoteRuntime.maintenanceMessage) },
+                confirmButton = { TextButton(onClick = {}) { Text("Please wait") } },
+            )
+        }
     }
 }

@@ -21,13 +21,19 @@ class UpdateInstallReceiver : BroadcastReceiver() {
     ) {
         when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                installer.recordInstallerResult(OtaInstallLifecycle.Event.USER_CONFIRMATION)
                 IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)?.let { confirm ->
                     context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }
             }
 
             PackageInstaller.STATUS_SUCCESS -> {
-                Unit
+                installer.recordInstallerResult(OtaInstallLifecycle.Event.SUCCESS)
+            }
+
+            PackageInstaller.STATUS_FAILURE_ABORTED -> {
+                installer.recordInstallerResult(OtaInstallLifecycle.Event.USER_CANCEL)
+                installer.reportInstallFailure()
             }
 
             else -> {

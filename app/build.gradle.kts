@@ -21,6 +21,11 @@ val localProperties =
             ?.use { load(it) }
     }
 
+fun buildConfigString(value: String): String = "\"${value.replace("\\", "\\\\").replace("\"", "\\\"")}\""
+
+// CI passes -PprimeUniversalOnly=true to build ONE universal APK instead of per-ABI splits.
+val universalOnly: Boolean = project.findProperty("primeUniversalOnly") == "true"
+
 fun secretValue(
     property: String,
     localKey: String,
@@ -86,7 +91,7 @@ android {
 
     splits {
         abi {
-            isEnable = true
+            isEnable = !universalOnly
             reset()
             include("armeabi-v7a", "arm64-v8a", "x86", "x86_64")
             isUniversalApk = true
@@ -98,6 +103,14 @@ android {
         create("github") {
             dimension = "version"
             isDefault = true
+            // Firebase/Admin bridge is Github-flavor only; FOSS builds do not bundle Firebase SDKs.
+            buildConfigField("Boolean", "PRIME_TUBE_ADMIN_BRIDGE_ENABLED", "${(project.findProperty("primeTubeAdminBridgeEnabled") as String? ?: System.getenv("PRIME_TUBE_ADMIN_BRIDGE_ENABLED") ?: "false").toBoolean()}")
+            buildConfigField("String", "PRIME_TUBE_ADMIN_API_BASE_URL", buildConfigString(secretValue("primeTubeAdminApiBaseUrl", "primeTubeAdminApiBaseUrl", "PRIME_TUBE_ADMIN_API_BASE_URL").ifBlank { "https://primetubedash.netlify.app" }))
+            buildConfigField("String", "PRIME_TUBE_FIREBASE_API_KEY", buildConfigString(secretValue("primeTubeFirebaseApiKey", "primeTubeFirebaseApiKey", "PRIME_TUBE_FIREBASE_API_KEY")))
+            buildConfigField("String", "PRIME_TUBE_FIREBASE_APP_ID", buildConfigString(secretValue("primeTubeFirebaseAppId", "primeTubeFirebaseAppId", "PRIME_TUBE_FIREBASE_APP_ID")))
+            buildConfigField("String", "PRIME_TUBE_FIREBASE_PROJECT_ID", buildConfigString(secretValue("primeTubeFirebaseProjectId", "primeTubeFirebaseProjectId", "PRIME_TUBE_FIREBASE_PROJECT_ID")))
+            buildConfigField("String", "PRIME_TUBE_FIREBASE_SENDER_ID", buildConfigString(secretValue("primeTubeFirebaseSenderId", "primeTubeFirebaseSenderId", "PRIME_TUBE_FIREBASE_SENDER_ID")))
+            buildConfigField("String", "PRIME_TUBE_GOOGLE_WEB_CLIENT_ID", buildConfigString(secretValue("primeTubeGoogleWebClientId", "primeTubeGoogleWebClientId", "PRIME_TUBE_GOOGLE_WEB_CLIENT_ID")))
             buildConfigField("Boolean", "UPDATER_ENABLED", "true")
             buildConfigField("String", "DISCORD_APPLICATION_ID", "\"1526515771021328514\"")
         }
@@ -285,6 +298,15 @@ composeCompiler {
 }
 
 dependencies {
+    githubImplementation(platform(libs.firebase.bom))
+    githubImplementation(libs.firebase.auth)
+    githubImplementation(libs.firebase.installations)
+    githubImplementation(libs.firebase.appcheck)
+    githubImplementation(libs.firebase.appcheck.playintegrity)
+    githubImplementation(libs.firebase.messaging)
+    githubImplementation(libs.androidx.credentials)
+    githubImplementation(libs.androidx.credentials.play.services.auth)
+    githubImplementation(libs.googleid)
     // --- Core Android ---
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)
