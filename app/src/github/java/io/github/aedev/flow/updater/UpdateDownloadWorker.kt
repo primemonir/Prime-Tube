@@ -123,7 +123,7 @@ class UpdateDownloadWorker(
     private fun hasTrustedSigningCertificate(apk: File, expectedSha256: String?): Boolean = runCatching {
         val pm = applicationContext.packageManager
         val installed = if (Build.VERSION.SDK_INT >= 28) {
-            pm.getPackageInfo(applicationContext.packageName, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo.apkContentsSigners
+            pm.getPackageInfo(applicationContext.packageName, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo?.apkContentsSigners
         } else {
             @Suppress("DEPRECATION")
             pm.getPackageInfo(applicationContext.packageName, PackageManager.GET_SIGNATURES).signatures
