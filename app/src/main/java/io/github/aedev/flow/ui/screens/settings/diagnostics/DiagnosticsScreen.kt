@@ -100,6 +100,8 @@ internal fun DiagnosticsScreen(
     val exportedMessage = stringResource(R.string.diagnostics_snapshot_exported)
     val exportFailedMessage = stringResource(R.string.diagnostics_snapshot_export_failed)
     val noSnapshotText = stringResource(R.string.diagnostics_no_home_snapshot)
+    val adminConnectValue = if (adminConnected) stringResource(R.string.settings_diagnostics_admin_connected) else stringResource(R.string.settings_diagnostics_admin_connect)
+    val adminBridgeInfoText = stringResource(R.string.settings_diagnostics_admin_bridge_info)
     val exportSnapshot =
         rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/gzip")) { uri ->
             if (uri != null) {
@@ -161,7 +163,7 @@ internal fun DiagnosticsScreen(
                 nav(
                 DiagnosticsIndex.adminConnect,
                 icon = Icons.Outlined.AccountCircle,
-                value = if (adminConnected) stringResource(R.string.settings_diagnostics_admin_connected) else stringResource(R.string.settings_diagnostics_admin_connect),
+                value = adminConnectValue,
                 showChevron = false,
                 onClick = {
                     if (adminConnected) scope.launch {
@@ -191,9 +193,11 @@ internal fun DiagnosticsScreen(
                 }
             })
             nav(DiagnosticsIndex.adminOtaDownload, icon = Icons.Outlined.FileDownload, showChevron = false, enabled = adminConnected, onClick = {
-                snackbarHostState.showSnackbar(if (viewModel.downloadAdminOta()) "Verified update download queued. Review and install it from the update screen." else "No verified update is ready to download")
+                scope.launch {
+                    snackbarHostState.showSnackbar(if (viewModel.downloadAdminOta()) "Verified update download queued. Review and install it from the update screen." else "No verified update is ready to download")
+                }
             })
-            info(DiagnosticsIndex.adminDiagnosticsInfo, stringResource(R.string.settings_diagnostics_admin_bridge_info))
+            info(DiagnosticsIndex.adminDiagnosticsInfo, adminBridgeInfoText)
             }
         }
         group(key = "diagnostics.snapshots", header = R.string.settings_section_home_snapshots) {
