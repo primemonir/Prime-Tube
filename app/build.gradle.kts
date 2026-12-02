@@ -298,15 +298,15 @@ composeCompiler {
 }
 
 dependencies {
-    githubImplementation(platform(libs.firebase.bom))
-    githubImplementation(libs.firebase.auth)
-    githubImplementation(libs.firebase.installations)
-    githubImplementation(libs.firebase.appcheck)
-    githubImplementation(libs.firebase.appcheck.playintegrity)
-    githubImplementation(libs.firebase.messaging)
-    githubImplementation(libs.androidx.credentials)
-    githubImplementation(libs.androidx.credentials.play.services.auth)
-    githubImplementation(libs.googleid)
+    "githubImplementation"(platform(libs.firebase.bom))
+    "githubImplementation"(libs.firebase.auth)
+    "githubImplementation"(libs.firebase.installations)
+    "githubImplementation"(libs.firebase.appcheck)
+    "githubImplementation"(libs.firebase.appcheck.playintegrity)
+    "githubImplementation"(libs.firebase.messaging)
+    "githubImplementation"(libs.androidx.credentials)
+    "githubImplementation"(libs.androidx.credentials.play.services.auth)
+    "githubImplementation"(libs.googleid)
     // --- Core Android ---
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)
