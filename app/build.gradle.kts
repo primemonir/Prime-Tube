@@ -451,6 +451,8 @@ dependencies {
     testImplementation(libs.androidx.test.ext.junit)
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.ui.test.junit4)
+    // Real org.json for JVM unit tests: the android.jar stub returns nulls under returnDefaultValues
+    testImplementation(libs.org.json)
 
     // Room migration tests (device-sync schema 20→23)
     androidTestImplementation(libs.androidx.room.testing)
@@ -463,6 +465,9 @@ dependencies {
 
     debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.ui.test.manifest)
+    // Robolectric Compose tests launch ComponentActivity from the merged manifest; the release
+    // variant needs the test-manifest declaration too or every Compose unit test fails to resolve it
+    "githubReleaseImplementation"(libs.androidx.ui.test.manifest)
 }
 
 // Allow references to generated code
