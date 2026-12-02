@@ -99,7 +99,7 @@ object AdminBridgePushTokenSync {
                 return code in 200..299
             }
             if (!AdminBridgePushConsent.isGranted(context) || !AdminBridgePushConsent.hasRuntimePermission(context)) return false
-            val fcm = token ?: com.google.android.gms.tasks.Tasks.await(com.google.firebase.messaging.FirebaseMessaging.getInstance(PrimeTubeFirebase.messagingApp(context)).token)
+            val fcm = token ?: com.google.android.gms.tasks.Tasks.await(com.google.firebase.messaging.FirebaseMessaging.getInstance().token)
             val body = JSONObject().put("deviceId", fid).put("fcmToken", fcm).put("pushPermission", "granted").put("pushConsent", true).put("pushConsentEpoch", AdminBridgePushConsent.consentEpoch(context)).put("appVersion", BuildConfig.VERSION_NAME)
             val (code, _) = AdminBridgeHttp.request(context, "android-push-token", "POST", body)
             code in 200..299
