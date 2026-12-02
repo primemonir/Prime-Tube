@@ -50,6 +50,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.aedev.flow.R
@@ -161,7 +163,12 @@ private fun RowScope.NavSlot(
                     .clip(shape)
                     .background(scheme.primary.copy(alpha = progress.coerceIn(0f, 1f)))
                     .clickable(role = Role.Tab, onClick = onClick)
-                    .semantics { this.selected = selected },
+                    .semantics {
+                        this.selected = selected
+                        // The label is only drawn on the selected capsule, so an unselected tab
+                        // carries it as semantics text: screen readers still announce every tab.
+                        if (!selected) text = AnnotatedString(label)
+                    },
             contentAlignment = Alignment.Center,
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
