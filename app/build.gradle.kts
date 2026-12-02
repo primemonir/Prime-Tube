@@ -465,9 +465,8 @@ dependencies {
 
     debugImplementation(libs.androidx.ui.tooling)
     debugImplementation(libs.androidx.ui.test.manifest)
-    // Robolectric Compose tests launch ComponentActivity from the merged manifest; the release
-    // variant needs the test-manifest declaration too or every Compose unit test fails to resolve it
-    "githubReleaseImplementation"(libs.androidx.ui.test.manifest)
+    // The githubRelease variant declares ComponentActivity in src/githubRelease/AndroidManifest.xml
+    // so Robolectric Compose unit tests can resolve it there too (same role as ui-test-manifest above)
 }
 
 // Allow references to generated code
