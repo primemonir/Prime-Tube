@@ -1,16 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Flow play-badge outline (tight crop), single path so it can be tinted to
-     the active theme at runtime. Pair with ic_flow_badge_glyph for the "F". -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="48dp"
-    android:height="36dp"
-    android:viewportWidth="20.08"
-    android:viewportHeight="15.22">
-    <group
-        android:translateX="-1.96"
-        android:translateY="-4.77">
-        <path
-            android:fillColor="#FFC857"
-            android:pathData="M5.5 4.77H18.5A3.54 3.54 0 0 1 22.04 8.31V16.45A3.54 3.54 0 0 1 18.5 19.99H5.5A3.54 3.54 0 0 1 1.96 16.45V8.31A3.54 3.54 0 0 1 5.5 4.77Z" />
-    </group>
-</vector>
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
+    android:src="@drawable/ic_prime_logo"
+    android:gravity="center" />

@@ -1,26 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android TV launcher banner: the Flow red play badge + white "F" from the
-     launcher icon, centered large on the launcher background color (no
-     wordmark). Badge stays inside the 5% overscan-safe area of the 320x180
-     canvas (x 90-230, y 37-143). -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="160dp"
-    android:height="90dp"
-    android:viewportWidth="320"
-    android:viewportHeight="180">
-    <path
-        android:fillColor="#0F0F0F"
-        android:pathData="M0,0h320v180h-320z" />
-    <group
-        android:scaleX="7"
-        android:scaleY="7"
-        android:translateX="76"
-        android:translateY="3.4">
-        <path
-            android:fillColor="#FFC857"
-            android:pathData="M5.5 4.77H18.5A3.54 3.54 0 0 1 22.04 8.31V16.45A3.54 3.54 0 0 1 18.5 19.99H5.5A3.54 3.54 0 0 1 1.96 16.45V8.31A3.54 3.54 0 0 1 5.5 4.77Z" />
-        <path
-            android:fillColor="#14141C"
-            android:pathData="M7.92 6.77H12A4.08 4.08 0 0 1 12 14.93H10.64V16.63L7.92 17.99Z M10.64 8.98V12.72L13.7 10.85Z" />
-    </group>
-</vector>
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
+    android:src="@drawable/tv_banner_prime"
+    android:gravity="center" />

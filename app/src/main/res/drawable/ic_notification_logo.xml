@@ -1,15 +1,4 @@
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp"
-    android:height="24dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24">
-    <group
-        android:pivotX="12"
-        android:pivotY="12.38"
-        android:scaleX="1.5"
-        android:scaleY="1.5">
-        <path
-            android:fillColor="#FFFFFFFF"
-            android:pathData="M7.92 6.77H12A4.08 4.08 0 0 1 12 14.93H10.64V16.63L7.92 17.99Z M10.64 8.98V12.72L13.7 10.85Z" />
-    </group>
-</vector>
+<?xml version="1.0" encoding="utf-8"?>
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
+    android:src="@drawable/ic_prime_logo_mono"
+    android:gravity="center" />

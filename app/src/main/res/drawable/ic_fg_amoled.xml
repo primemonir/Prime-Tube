@@ -1,19 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="108dp"
-    android:height="108dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24">
-    <group
-        android:pivotX="12"
-        android:pivotY="12"
-        android:scaleX="0.60"
-        android:scaleY="0.60">
-        <path
-            android:fillColor="#000000"
-            android:pathData="M5.5 4.77H18.5A3.54 3.54 0 0 1 22.04 8.31V16.45A3.54 3.54 0 0 1 18.5 19.99H5.5A3.54 3.54 0 0 1 1.96 16.45V8.31A3.54 3.54 0 0 1 5.5 4.77Z" />
-        <path
-            android:fillColor="#FFFFFF"
-            android:pathData="M7.92 6.77H12A4.08 4.08 0 0 1 12 14.93H10.64V16.63L7.92 17.99Z M10.64 8.98V12.72L13.7 10.85Z" />
-    </group>
-</vector>
+<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
+    android:src="@drawable/ic_prime_logo"
+    android:gravity="center" />

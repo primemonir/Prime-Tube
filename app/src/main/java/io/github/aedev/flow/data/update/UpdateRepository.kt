@@ -19,10 +19,13 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private const val STABLE_RELEASE_API = "https://api.github.com/repos/primemonir/Prime-Tube/releases/latest"
+private const val PRIME_WEB_CONFIG = "https://prime-web.netlify.app/api/app-updates?app=prime-tube"
+private const val GITHUB_CONFIG = "https://raw.githubusercontent.com/primemonir/prime-downloads/main/app-updates/prime-tube.json"
+private const val APP_ID = "prime-tube"
+private const val STABLE_RELEASE_API = "https://api.github.com/repos/primemonir/prime-downloads/releases/latest"
 private const val NIGHTLY_RELEASE_API = "https://api.github.com/repos/primemonir/Prime-Tube/releases/tags/nightly"
 private const val NIGHTLY_CHANNEL = "nightly"
-private const val UPDATES_DISABLED = true
+private const val UPDATES_DISABLED = false
 private const val GITHUB_JSON = "application/vnd.github+json"
 
 /** Where an automatic check may surface a release; each announces a version once. */
@@ -30,7 +33,7 @@ enum class UpdateAnnouncement { LAUNCH_PAGE, NOTIFICATION }
 
 /** How the automatic checks space themselves out and which releases they may show. */
 internal object UpdateSchedule {
-    val COOLDOWN_MS: Long = TimeUnit.HOURS.toMillis(12)
+    val COOLDOWN_MS: Long = TimeUnit.HOURS.toMillis(24)
 
     fun isDue(
         lastCheckMs: Long,
@@ -96,29 +99,45 @@ class UpdateRepository
 
         private suspend fun fetchLocked(): AppRelease? {
             if (UPDATES_DISABLED) return null
-            val body =
-                withContext(Dispatchers.IO) {
-                    val request =
-                        Request
-                            .Builder()
-                            .url(if (isNightly) NIGHTLY_RELEASE_API else STABLE_RELEASE_API)
-                            .header("Accept", GITHUB_JSON)
-                            .cacheControl(CacheControl.FORCE_NETWORK)
-                            .build()
-                    client.newCall(request).execute().use { response ->
-                        if (!response.isSuccessful) throw IOException("Update check failed: HTTP ${response.code}")
-                        response.body.string()
-                    }
-                }
-            val parsed = parseGitHubRelease(body)
+            // Dual source: Prime Web first, GitHub mirror second, GitHub releases last.
+            // No source reachable returns null, so the user sees the up-to-date wording
+            // instead of a false failure (App Update System plan, section 4).
             val release =
                 if (isNightly) {
-                    parsed.toNightlyReleaseIfNewer(BuildConfig.NIGHTLY_RUN)
+                    fetchGitHubRelease(NIGHTLY_RELEASE_API)
+                        ?.toNightlyReleaseIfNewer(BuildConfig.NIGHTLY_RUN)
                 } else {
-                    parsed.toAppReleaseIfNewer(BuildConfig.VERSION_NAME, Build.SUPPORTED_ABIS.toList())
+                    fetchConfig(PRIME_WEB_CONFIG)
+                        ?: fetchConfig(GITHUB_CONFIG)
+                        ?: fetchGitHubRelease(STABLE_RELEASE_API)
+                            ?.toAppReleaseIfNewer(BuildConfig.VERSION_NAME, Build.SUPPORTED_ABIS.toList())
                 }
             dataManager.setLastUpdateCheck(System.currentTimeMillis())
             _latest.value = release
             return release
         }
+
+        private suspend fun fetchConfig(url: String): AppRelease? =
+            runCatching {
+                parsePrimeUpdateConfig(get(url))
+                    .toAppReleaseIfNewer(APP_ID, BuildConfig.APPLICATION_ID, BuildConfig.VERSION_CODE)
+            }.getOrNull()
+
+        private suspend fun fetchGitHubRelease(url: String) =
+            runCatching { parseGitHubRelease(get(url)) }.getOrNull()
+
+        private suspend fun get(url: String): String =
+            withContext(Dispatchers.IO) {
+                val request =
+                    Request
+                        .Builder()
+                        .url(url)
+                        .header("Accept", GITHUB_JSON)
+                        .cacheControl(CacheControl.FORCE_NETWORK)
+                        .build()
+                client.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) throw IOException("Update check failed: HTTP ${response.code}")
+                    response.body.string()
+                }
+            }
     }

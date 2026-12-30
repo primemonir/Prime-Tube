@@ -56,13 +56,13 @@ fun translatedLocaleTags(): List<String> =
 
 android {
     namespace = "io.github.aedev.flow"
-    compileSdk = 37
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "app.primetube"
         minSdk = 26
         targetSdk = 36
-        versionCode = 20
+        versionCode = 23
         versionName = "3.0.1"
 
         buildConfigField("int", "NIGHTLY_RUN", "0")
