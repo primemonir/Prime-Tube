@@ -169,3 +169,4 @@ shared_prefs	prime_tube_admin_bridge	github:adminbridge/AdminBridgeConsent.kt	DE
 shared_prefs	prime_tube_push_bridge	github:adminbridge/AdminBridgePush.kt	DEVICE	-	Admin push bridge registration state for this install.
 shared_prefs	prime_tube_consent_revocation_queue	github:adminbridge/ConsentRevocationQueue.kt	DEVICE	-	Queued consent revocations for this install.
 shared_prefs	prime_tube_ota_install	github:updater/AppUpdateInstaller.kt	DEVICE	-	OTA install session state for this install.
+shared_prefs	youtube_auth	main:innertube/YouTubeAuth.kt	DEVICE	-	YouTube device-code sign-in tokens; never backed up.
