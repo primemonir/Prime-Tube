@@ -264,7 +264,7 @@ object InnerTubeVideoStreamExtractor {
         if (io.github.aedev.flow.innertube.YouTubeAuth.hasCookie) {
             tryDirectClients(
                 videoId,
-                listOf(YouTubeClient.WEB, YouTubeClient.MWEB),
+                listOf(YouTubeClient.WEB),
                 failureReasons,
                 liveDetected = liveDetected,
             )?.let {

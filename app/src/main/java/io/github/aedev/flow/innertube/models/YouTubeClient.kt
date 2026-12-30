@@ -129,7 +129,6 @@ data class YouTubeClient(
                 useSignatureTimestamp = true,
                 useWebPoTokens = true,
                 sendUserAgentInContext = true,
-                loginSupported = true,
             )
 
         val ANDROID =
