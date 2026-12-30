@@ -208,7 +208,7 @@ fun PlayerArtwork(
                         Image(
                             painter = painterResource(R.drawable.ic_prime_logo),
                             contentDescription = null,
-                            modifier = Modifier.fillMaxSize(0.42f),
+                            modifier = Modifier.fillMaxSize(0.42f).clip(RoundedCornerShape(percent = 24)),
                         )
                     }
                 }

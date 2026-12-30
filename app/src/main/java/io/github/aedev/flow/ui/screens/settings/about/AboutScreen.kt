@@ -2,6 +2,8 @@ package io.github.aedev.flow.ui.screens.settings.about
 
 import android.os.Build
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -137,7 +139,7 @@ private fun AboutHeader() {
         Image(
             painter = painterResource(R.drawable.ic_prime_logo),
             contentDescription = null,
-            modifier = Modifier.size(LogoSize),
+            modifier = Modifier.size(LogoSize).clip(RoundedCornerShape(percent = 24)),
         )
         Text(
             text = stringResource(R.string.app_name),

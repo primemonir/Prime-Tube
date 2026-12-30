@@ -78,7 +78,7 @@ class DownloadNotifier
                         context.getString(R.string.download_started_toast)
                     },
                 ).setSmallIcon(R.drawable.ic_notification_logo)
-                .setColor(0xFFFFC857.toInt())
+                .setColor(0xFF00C853.toInt())
                 .setOnlyAlertOnce(true)
                 .setOngoing(true)
                 .setSilent(true)
@@ -119,7 +119,7 @@ class DownloadNotifier
                     .Builder(context, CHANNEL_ID)
                     .setContentTitle(title)
                     .setSmallIcon(R.drawable.ic_notification_logo)
-                    .setColor(0xFFFFC857.toInt())
+                    .setColor(0xFF00C853.toInt())
                     .setOnlyAlertOnce(true)
                     .setSilent(true)
                     .setContentIntent(openApp(notificationId(videoId)))

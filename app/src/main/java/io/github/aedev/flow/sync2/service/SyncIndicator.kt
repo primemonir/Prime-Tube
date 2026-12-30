@@ -28,7 +28,7 @@ class SyncIndicator
             return NotificationCompat
                 .Builder(context, SyncForegroundService.CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification_logo)
-                .setColor(0xFFFFC857.toInt())
+                .setColor(0xFF00C853.toInt())
                 .setContentTitle(context.getString(R.string.linked_syncing_notification))
                 .setOngoing(true)
                 .setSilent(true)

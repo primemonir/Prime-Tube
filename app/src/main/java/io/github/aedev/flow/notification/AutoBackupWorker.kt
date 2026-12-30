@@ -161,7 +161,7 @@ class AutoBackupWorker(
             NotificationCompat
                 .Builder(context, NOTIFICATION_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification_logo)
-                .setColor(0xFFFFC857.toInt())
+                .setColor(0xFF00C853.toInt())
                 .setContentTitle(context.getString(titleRes))
                 .setAutoCancel(true)
                 .build()

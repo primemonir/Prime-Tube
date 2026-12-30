@@ -6,7 +6,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
@@ -36,6 +38,6 @@ internal fun FlowHeaderLogoIcon(
     Image(
         painter = painterResource(R.drawable.ic_prime_logo),
         contentDescription = null,
-        modifier = modifier.graphicsLayer { alpha = glyphAlpha },
+        modifier = modifier.clip(RoundedCornerShape(percent = 28)).graphicsLayer { alpha = glyphAlpha },
     )
 }

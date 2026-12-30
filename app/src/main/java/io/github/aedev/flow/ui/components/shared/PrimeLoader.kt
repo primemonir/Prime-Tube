@@ -1,12 +1,11 @@
 package io.github.aedev.flow.ui.components.shared
 
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -19,66 +18,85 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.res.painterResource
-import io.github.aedev.flow.R
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
- * The Prime logo mark. [outline] traces in as alpha, [fillAlpha] is the resting
- * opacity and [comet] is accepted for call-site compatibility.
+ * Dynamic rubber-like loader: an elastic blob in the brand green that squashes,
+ * stretches and wobbles as it spins — no logo image. [progress] 0..1 grows the
+ * blob (pull-to-refresh); 1 is the full looping loader.
  */
 @Composable
-private fun PrimeMark(
+private fun RubberBlob(
     modifier: Modifier,
-    outline: () -> Float,
-    fillAlpha: () -> Float,
-    comet: () -> Float = { -1f },
+    progress: () -> Float,
+    spinning: Boolean,
 ) {
-    Image(
-        painter = painterResource(R.drawable.ic_prime_logo),
-        contentDescription = null,
-        modifier =
-            modifier.graphicsLayer {
-                val traced = outline().coerceIn(0f, 1f)
-                alpha = (fillAlpha().coerceIn(0f, 1f) * traced).coerceIn(0f, 1f)
-            },
-    )
+    val primary = MaterialTheme.colorScheme.primary
+    val onPrimary = MaterialTheme.colorScheme.onPrimary
+    val transition = rememberInfiniteTransition(label = "rubberLoader")
+    val phase =
+        transition.animateFloat(
+            initialValue = 0f,
+            targetValue = (2 * PI).toFloat(),
+            animationSpec = infiniteRepeatable(tween(1400, easing = LinearEasing)),
+            label = "phase",
+        )
+    Canvas(modifier = modifier) {
+        val p = progress().coerceIn(0f, 1f)
+        if (p <= 0.01f) return@Canvas
+        val t = if (spinning) phase.value else p * (2 * PI).toFloat()
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val base = size.minDimension / 2f * 0.78f * (0.35f + 0.65f * p)
+        val squash = 1f + 0.22f * sin(t * 2f)
+        val stretch = 1f - 0.22f * sin(t * 2f)
+        val path = Path()
+        val points = 48
+        for (i in 0..points) {
+            val angle = (i.toFloat() / points) * 2f * PI.toFloat()
+            val wobble =
+                1f + 0.13f * sin(angle * 3f - t * 3f) + 0.07f * sin(angle * 5f + t * 2f)
+            val r = base * wobble
+            val x = cx + cos(angle) * r * squash
+            val y = cy + sin(angle) * r * stretch
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        path.close()
+        drawPath(path = path, color = primary)
+        val hx = cx + cos(t) * base * 0.42f
+        val hy = cy + sin(t) * base * 0.42f
+        drawCircle(
+            color = onPrimary.copy(alpha = 0.9f * p),
+            radius = base * 0.16f,
+            center = Offset(hx, hy),
+        )
+    }
 }
 
-/** The looping Prime Tube loader: a bright streak circling a softly breathing gold P. */
+/** The looping Prime Tube loader: a dynamic rubber blob in the brand green. */
 @Composable
 fun PrimeLoaderMark(
     modifier: Modifier = Modifier,
     size: Dp = 56.dp,
 ) {
-    val transition = rememberInfiniteTransition(label = "primeLoader")
-    val head =
-        transition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(1100, easing = LinearEasing)),
-            label = "head",
-        )
-    val breathe =
-        transition.animateFloat(
-            initialValue = 0.28f,
-            targetValue = 0.8f,
-            animationSpec = infiniteRepeatable(tween(900), RepeatMode.Reverse),
-            label = "breathe",
-        )
-    PrimeMark(
+    RubberBlob(
         modifier = modifier.size(size),
-        outline = { 1f },
-        fillAlpha = { breathe.value },
-        comet = { head.value },
+        progress = { 1f },
+        spinning = true,
     )
 }
 
 /**
- * The pull-to-refresh indicator: dragging traces the P and fills it as the pull nears the
- * threshold, and while refreshing the P runs the looping loader inside a floating disc.
+ * Pull-to-refresh indicator: the rubber blob grows and wobbles as you pull,
+ * then loops elastically while refreshing inside a floating disc.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -101,16 +119,16 @@ fun PrimeRefreshIndicator(
                     alpha = grow
                 }.shadow(8.dp, CircleShape)
                 .background(scheme.surfaceContainerHigh, CircleShape)
-                .border(0.6.dp, scheme.primary.copy(alpha = 0.4f), CircleShape),
+                .border(0.6.dp, scheme.outlineVariant, CircleShape),
         contentAlignment = Alignment.Center,
     ) {
         if (isRefreshing) {
-            PrimeLoaderMark(size = 56.dp)
+            PrimeLoaderMark(size = 48.dp)
         } else {
-            PrimeMark(
-                modifier = Modifier.size(56.dp),
-                outline = { state.distanceFraction },
-                fillAlpha = { (state.distanceFraction - 0.55f) * 2.2f },
+            RubberBlob(
+                modifier = Modifier.size(48.dp),
+                progress = { state.distanceFraction },
+                spinning = false,
             )
         }
     }
