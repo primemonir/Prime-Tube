@@ -3199,6 +3199,13 @@
     <string name="diagnostics_clear_confirm_title">Clear crash reports?</string>
     <string name="diagnostics_clear_confirm_body">All saved crash reports will be deleted. This cannot be undone.</string>
     <string name="diagnostics_reset_session">Reset YouTube session</string>
+    <string name="youtube_sign_in">Sign in to YouTube</string>
+    <string name="youtube_sign_in_title">Sign in to YouTube</string>
+    <string name="youtube_sign_in_body">On your phone or computer, open youtube.com/activate and enter this code:</string>
+    <string name="youtube_sign_in_waiting">Waiting for confirmation…</string>
+    <string name="youtube_sign_in_failed">Sign-in failed. Try again.</string>
+    <string name="youtube_signed_in">Signed in. Retrying…</string>
+    <string name="youtube_sign_out">Sign out of YouTube</string>
     <string name="diagnostics_reset_session_confirm_title">Reset YouTube session?</string>
     <string name="diagnostics_reset_session_confirm_body">Prime Tube will build a new playback identity. Try this if videos stop after a minute or won\'t play.\n\nPlayback may be rough for a minute or two. Your saved data is not affected.</string>
     <string name="diagnostics_reset_session_done">YouTube session reset. Reopen the video to try again.</string>

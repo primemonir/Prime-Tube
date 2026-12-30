@@ -125,6 +125,7 @@ class FlowApplication :
         ProfileWebView.applySuffix(this)
         super.onCreate()
         appContext = applicationContext
+        io.github.aedev.flow.innertube.YouTubeAuth.init(this)
         io.github.aedev.flow.adminbridge.PrimeTubeFirebase.initialize(this)
         io.github.aedev.flow.adminbridge.PrimeTubeFirebase.refreshMaintenanceAdminClaim(this)
         linkedForeground.install()

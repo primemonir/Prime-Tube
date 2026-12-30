@@ -67,6 +67,7 @@ class InnerTube {
     var onVisitorDataChanged: ((String?) -> Unit)? = null
     var dataSyncId: String? = null
     var cookie: String? = null
+    var bearerToken: String? = null
         set(value) {
             field = value
             cookieMap = if (value == null) emptyMap() else parseCookieString(value)
@@ -255,7 +256,9 @@ class InnerTube {
             append("X-Origin", origin)
             append("Referer", referer)
             visitorData?.let { append("X-Goog-Visitor-Id", it) }
-            if (setLogin && client.loginSupported) {
+            if (setLogin && client.loginRequired && !bearerToken.isNullOrEmpty()) {
+                append("Authorization", "Bearer $bearerToken")
+            } else if (setLogin && client.loginSupported) {
                 cookie?.let { cookie ->
                     append("cookie", cookie)
                     if ("SAPISID" !in cookieMap) return@let

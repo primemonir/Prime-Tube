@@ -23,14 +23,23 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.aedev.flow.R
+import io.github.aedev.flow.innertube.YouTubeAuth
+import kotlinx.coroutines.delay
 import io.github.aedev.flow.player.error.PlayerDiagnostics
 import io.github.aedev.flow.utils.openInYouTube
 
@@ -75,6 +84,32 @@ internal fun PlayerErrorPanel(
                 ) {
                     PanelButtonContent(Icons.Rounded.RestartAlt, stringResource(R.string.diagnostics_reset_session), FontWeight.SemiBold)
                 }
+            }
+            var showSignIn by remember { mutableStateOf(false) }
+            if (YouTubeAuth.isSignedIn) {
+                OutlinedButton(
+                    onClick = { YouTubeAuth.signOut(); onRetryClick() },
+                    shape = MaterialTheme.shapes.small,
+                    contentPadding = ButtonPadding,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    PanelButtonContent(Icons.Rounded.RestartAlt, stringResource(R.string.youtube_sign_out))
+                }
+            } else {
+                Button(
+                    onClick = { showSignIn = true },
+                    shape = MaterialTheme.shapes.small,
+                    contentPadding = ButtonPadding,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    PanelButtonContent(Icons.Rounded.OpenInBrowser, stringResource(R.string.youtube_sign_in), FontWeight.SemiBold)
+                }
+            }
+            if (showSignIn) {
+                YouTubeSignInDialog(
+                    onDismiss = { showSignIn = false },
+                    onSignedIn = { showSignIn = false; onRetryClick() },
+                )
             }
             // Row 1: Retry + Copy Logs
             Row(
@@ -151,4 +186,51 @@ private fun RowScope.PanelButtonContent(
     )
     Spacer(Modifier.width(ButtonDefaults.IconSpacing))
     Text(label, style = MaterialTheme.typography.labelLarge, fontWeight = fontWeight)
+}
+
+@Composable
+private fun YouTubeSignInDialog(onDismiss: () -> Unit, onSignedIn: () -> Unit) {
+    var userCode by remember { mutableStateOf<String?>(null) }
+    var failed by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        runCatching {
+            val code = YouTubeAuth.requestDeviceCode()
+            userCode = code.userCode
+            while (true) {
+                delay(code.intervalSec * 1000L)
+                try {
+                    if (YouTubeAuth.pollOnce(code.deviceCode)) {
+                        onSignedIn()
+                        return@runCatching
+                    }
+                } catch (e: IllegalStateException) {
+                    when (e.message) {
+                        "authorization_pending", "slow_down" -> Unit
+                        else -> throw e
+                    }
+                }
+            }
+        }.onFailure { failed = true }
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.youtube_sign_in_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(stringResource(R.string.youtube_sign_in_body), style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    text = userCode ?: "…",
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    text = stringResource(if (failed) R.string.youtube_sign_in_failed else R.string.youtube_sign_in_waiting),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
+        },
+    )
 }

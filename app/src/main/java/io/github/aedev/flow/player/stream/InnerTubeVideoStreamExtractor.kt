@@ -257,6 +257,27 @@ object InnerTubeVideoStreamExtractor {
             }
         }
 
+        // 2c) Signed-in TV client (device-code sign-in, hybrid like MM Tube): only when the
+        // viewer signed in, and only after every signed-out path above failed. A signed
+        // request is the measured way past a bot wall on some networks; it cannot fix an
+        // IP YouTube refuses outright.
+        if (io.github.aedev.flow.innertube.YouTubeAuth.isSignedIn) {
+            val token = io.github.aedev.flow.innertube.YouTubeAuth.accessToken()
+            if (token != null) {
+                YouTube.bearerToken = token
+                tryDirectClients(
+                    videoId,
+                    listOf(YouTubeClient.TVHTML5),
+                    failureReasons,
+                    liveDetected = liveDetected,
+                )?.let {
+                    Log.w(TAG, "Extraction OK for $videoId via TVHTML5 (mode=DIRECT/signed-in)")
+                    PlayerDiagnostics.logWarning(TAG, "extract OK $videoId via TVHTML5 mode=DIRECT/signed-in")
+                    return if (liveDetected[0] && !it.isLive) it.copy(isLive = true) else it
+                }
+            }
+        }
+
         // 3) Gated direct clients. Playable, but GVS stops serving them ~60s in, so they rank
         // below anything attested and are only reached when the paths above are unavailable.
         tryDirectClients(videoId, GATED_FALLBACK_CLIENTS.ungated(), failureReasons, liveDetected = liveDetected)?.let { direct ->
