@@ -1,7 +1,14 @@
 package io.github.aedev.flow.ui.screens.player.content
 
 import android.content.Context
+import android.webkit.CookieManager
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import android.widget.Toast
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -86,6 +93,7 @@ internal fun PlayerErrorPanel(
                 }
             }
             var showSignIn by remember { mutableStateOf(false) }
+            var showGoogleSignIn by remember { mutableStateOf(false) }
             if (YouTubeAuth.isSignedIn) {
                 OutlinedButton(
                     onClick = { YouTubeAuth.signOut(); onRetryClick() },
@@ -97,13 +105,27 @@ internal fun PlayerErrorPanel(
                 }
             } else {
                 Button(
+                    onClick = { showGoogleSignIn = true },
+                    shape = MaterialTheme.shapes.small,
+                    contentPadding = ButtonPadding,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    PanelButtonContent(Icons.Rounded.OpenInBrowser, stringResource(R.string.youtube_sign_in_google), FontWeight.SemiBold)
+                }
+                OutlinedButton(
                     onClick = { showSignIn = true },
                     shape = MaterialTheme.shapes.small,
                     contentPadding = ButtonPadding,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    PanelButtonContent(Icons.Rounded.OpenInBrowser, stringResource(R.string.youtube_sign_in), FontWeight.SemiBold)
+                    PanelButtonContent(Icons.Rounded.OpenInBrowser, stringResource(R.string.youtube_sign_in_code))
                 }
+            }
+            if (showGoogleSignIn) {
+                GoogleSignInDialog(
+                    onDismiss = { showGoogleSignIn = false },
+                    onSignedIn = { showGoogleSignIn = false; onRetryClick() },
+                )
             }
             if (showSignIn) {
                 YouTubeSignInDialog(
@@ -233,4 +255,66 @@ private fun YouTubeSignInDialog(onDismiss: () -> Unit, onSignedIn: () -> Unit) {
             TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
         },
     )
+}
+
+
+/**
+ * Direct Google sign-in: the real accounts.google.com page in a WebView, no
+ * device code. On landing back on youtube.com the session cookie is captured
+ * into app-private storage (same cookie-login basis InnerTube already had).
+ * Google may still refuse embedded WebViews on some accounts/networks — the
+ * device-code path stays as the fallback.
+ */
+@Composable
+private fun GoogleSignInDialog(onDismiss: () -> Unit, onSignedIn: () -> Unit) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        stringResource(R.string.youtube_sign_in_google),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
+                }
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { ctx ->
+                        CookieManager.getInstance().setAcceptCookie(true)
+                        WebView(ctx).apply {
+                            CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                            settings.javaScriptEnabled = true
+                            settings.domStorageEnabled = true
+                            settings.userAgentString =
+                                "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 " +
+                                "(KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+                            webViewClient = object : WebViewClient() {
+                                override fun onPageFinished(view: WebView?, url: String?) {
+                                    if (url != null && url.contains("youtube.com")) {
+                                        val cookie = CookieManager.getInstance()
+                                            .getCookie("https://www.youtube.com")
+                                        if (!cookie.isNullOrEmpty() && YouTubeAuth.saveCookie(cookie)) {
+                                            onSignedIn()
+                                        }
+                                    }
+                                }
+                            }
+                            loadUrl(
+                                "https://accounts.google.com/ServiceLogin?ltmpl=mobile&service=youtube" +
+                                    "&passive=true&continue=https%3A%2F%2Fwww.youtube.com%2Fsignin" +
+                                    "%3Faction_handle_signin%3Dtrue%26app%3Ddesktop%26next%3Dhttps%253A%252F%252Fwww.youtube.com%252F",
+                            )
+                        }
+                    },
+                )
+            }
+        }
+    }
 }

@@ -115,6 +115,7 @@ data class YouTubeClient(
                 originalUrl = ORIGIN_YOUTUBE,
                 platform = "DESKTOP",
                 utcOffsetMinutes = 0,
+                loginSupported = true,
             )
 
         val MWEB =
@@ -128,6 +129,7 @@ data class YouTubeClient(
                 useSignatureTimestamp = true,
                 useWebPoTokens = true,
                 sendUserAgentInContext = true,
+                loginSupported = true,
             )
 
         val ANDROID =

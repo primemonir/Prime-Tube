@@ -30,10 +30,27 @@ object YouTubeAuth {
 
     fun init(context: Context) {
         if (prefs == null) prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        prefs?.getString("cookie", null)?.takeIf { it.isNotEmpty() }?.let { YouTube.cookie = it }
+    }
+
+    val hasCookie: Boolean
+        get() = !prefs?.getString("cookie", null).isNullOrEmpty()
+
+    /** Direct Google sign-in (WebView): store the captured youtube.com cookie. */
+    fun saveCookie(raw: String): Boolean {
+        val map = raw.split(";").mapNotNull {
+            val i = it.indexOf('='); if (i <= 0) null else it.substring(0, i).trim() to it.substring(i + 1).trim()
+        }.toMap()
+        val sapisid = map["SAPISID"] ?: map["__Secure-3PAPISID"] ?: return false
+        val cookie = if ("SAPISID" in map) raw else "$raw; SAPISID=$sapisid"
+        prefs?.edit()?.putString("cookie", cookie)?.apply()
+        YouTube.cookie = cookie
+        return true
     }
 
     val isSignedIn: Boolean
-        get() = !prefs?.getString("refresh_token", null).isNullOrEmpty() ||
+        get() = hasCookie ||
+            !prefs?.getString("refresh_token", null).isNullOrEmpty() ||
             !prefs?.getString("access_token", null).isNullOrEmpty()
 
     data class DeviceCode(val deviceCode: String, val userCode: String, val verificationUrl: String, val intervalSec: Int)
@@ -91,6 +108,7 @@ object YouTubeAuth {
     fun signOut() {
         prefs?.edit()?.clear()?.apply()
         YouTube.bearerToken = null
+        YouTube.cookie = null
     }
 
     private fun store(access: String, refresh: String, expiresInSec: Long) {

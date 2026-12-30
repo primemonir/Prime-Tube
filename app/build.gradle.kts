@@ -62,7 +62,7 @@ android {
         applicationId = "app.primetube"
         minSdk = 26
         targetSdk = 36
-        versionCode = 25
+        versionCode = 26
         versionName = "3.0.1"
 
         buildConfigField("int", "NIGHTLY_RUN", "0")

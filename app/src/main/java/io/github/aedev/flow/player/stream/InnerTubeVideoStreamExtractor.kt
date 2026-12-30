@@ -261,6 +261,18 @@ object InnerTubeVideoStreamExtractor {
         // viewer signed in, and only after every signed-out path above failed. A signed
         // request is the measured way past a bot wall on some networks; it cannot fix an
         // IP YouTube refuses outright.
+        if (io.github.aedev.flow.innertube.YouTubeAuth.hasCookie) {
+            tryDirectClients(
+                videoId,
+                listOf(YouTubeClient.WEB, YouTubeClient.MWEB),
+                failureReasons,
+                liveDetected = liveDetected,
+            )?.let {
+                Log.w(TAG, "Extraction OK for $videoId via ${it.usedClient.clientName} (mode=DIRECT/google-signed-in)")
+                PlayerDiagnostics.logWarning(TAG, "extract OK $videoId via ${it.usedClient.clientName} mode=DIRECT/google-signed-in")
+                return if (liveDetected[0] && !it.isLive) it.copy(isLive = true) else it
+            }
+        }
         if (io.github.aedev.flow.innertube.YouTubeAuth.isSignedIn) {
             val token = io.github.aedev.flow.innertube.YouTubeAuth.accessToken()
             if (token != null) {
