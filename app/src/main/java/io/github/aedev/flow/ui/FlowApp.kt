@@ -651,14 +651,21 @@ fun FlowApp(
                     },
         )
 
-        UpdateLaunchEffect(needsOnboarding = needsOnboarding, onOpenUpdate = { navController.navigate(UPDATE_ROUTE) })
+        var gateLocked by remember { mutableStateOf(false) }
+        UpdateLaunchEffect(
+            needsOnboarding = needsOnboarding,
+            onOpenUpdate = { navController.navigate(UPDATE_ROUTE) },
+            onLockChanged = { gateLocked = it },
+        )
 
         DonationPromptHost(
-            enabled = needsOnboarding == false && !isInPipMode && !playerVisible,
+            enabled = needsOnboarding == false && !isInPipMode && !playerVisible && !gateLocked,
             onNavigateToDonations = { navController.navigate("donations") },
         )
 
-        if (remoteRuntime.maintenanceEnabled && !remoteRuntime.maintenanceAdmin && needsOnboarding == false) {
+        // Old remote-config maintenance: secondary fallback only;
+        // /api/app-updates gate lock above is primary.
+        if (!gateLocked && remoteRuntime.maintenanceEnabled && !remoteRuntime.maintenanceAdmin && needsOnboarding == false) {
             AlertDialog(
                 onDismissRequest = {},
                 title = { Text("Prime Tube maintenance") },

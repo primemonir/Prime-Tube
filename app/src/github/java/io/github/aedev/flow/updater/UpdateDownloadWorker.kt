@@ -55,7 +55,16 @@ class UpdateDownloadWorker(
             setForeground(foregroundInfo(null))
             val part = UpdateFiles.partFile(applicationContext, version)
             try {
-                val actualSha = download(url, part)
+                val actualSha = try {
+                    download(url, part)
+                } catch (primary: IOException) {
+                    // Primary URL failed: one retry on fallbackUrl.
+                    val fallback = inputData.getString(KEY_FALLBACK_URL)
+                        ?.takeIf { it.isNotBlank() && it != url }
+                        ?: throw primary
+                    part.delete()
+                    download(fallback, part)
+                }
                 setProgress(workDataOf(KEY_PHASE to PHASE_VERIFY))
                 if (expectedSha != null &&
                     !expectedSha.equals(actualSha, ignoreCase = true)
@@ -197,6 +206,7 @@ class UpdateDownloadWorker(
 
     companion object {
         const val KEY_URL = "url"
+        const val KEY_FALLBACK_URL = "fallback_url"
         const val KEY_SHA256 = "sha256"
         const val KEY_SIGNING_CERT_SHA256 = "signing_cert_sha256"
         const val KEY_VERSION = "version"

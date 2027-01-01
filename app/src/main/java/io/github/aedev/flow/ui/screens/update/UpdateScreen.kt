@@ -3,6 +3,7 @@
 package io.github.aedev.flow.ui.screens.update
 
 import android.text.format.Formatter
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -88,6 +89,8 @@ fun UpdateScreen(
     val uriHandler = LocalUriHandler.current
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { viewModel.onResume() }
     val release = state.release
+    // Mandatory update: back press cannot leave this page.
+    BackHandler(enabled = release?.force == true) { }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -95,9 +98,9 @@ fun UpdateScreen(
         topBar = {
             FlowTopBar(
                 title = "",
-                onBack = onClose,
+                onBack = if (release?.force == true) null else onClose,
                 actions = {
-                    if (release != null) {
+                    if (release != null && !release.force) {
                         UpdateMenu(
                             onSkip = {
                                 viewModel.skip()
@@ -121,6 +124,7 @@ fun UpdateScreen(
                         }
                     },
                     onSecondary = { if (state.stage is UpdateStage.Downloading) viewModel.cancelDownload() else onClose() },
+                    showSecondary = !release.force || state.stage is UpdateStage.Downloading,
                 )
             }
         },

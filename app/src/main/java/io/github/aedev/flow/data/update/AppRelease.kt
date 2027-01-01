@@ -10,6 +10,8 @@ data class AppRelease(
     val publishedAt: Instant?,
     val pageUrl: String,
     val apk: ReleaseApk?,
+    /** Mandatory update (forceUpdate / below minSupported): no skip, no back. */
+    val force: Boolean = false,
 )
 
 /** The APK this device should install: the build for its ABI, with the size and digest GitHub reports. */
@@ -18,6 +20,8 @@ data class ReleaseApk(
     val url: String,
     val sizeBytes: Long,
     val sha256: String?,
+    /** Backup download URL tried once when the primary fails. */
+    val fallbackUrl: String? = null,
 )
 
 /** Orders dotted version names, ignoring a leading `v` and anything after the first `-`. */

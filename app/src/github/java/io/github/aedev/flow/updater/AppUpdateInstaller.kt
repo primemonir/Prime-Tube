@@ -75,6 +75,7 @@ class AppUpdateInstaller
                     .setInputData(
                         workDataOf(
                             UpdateDownloadWorker.KEY_URL to apk.url,
+                            UpdateDownloadWorker.KEY_FALLBACK_URL to apk.fallbackUrl,
                             UpdateDownloadWorker.KEY_SHA256 to apk.sha256,
                             UpdateDownloadWorker.KEY_VERSION to release.version,
                             UpdateDownloadWorker.KEY_SIGNING_CERT_SHA256 to signingCertificateSha256,

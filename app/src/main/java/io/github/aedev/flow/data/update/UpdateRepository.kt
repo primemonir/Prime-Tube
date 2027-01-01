@@ -1,6 +1,8 @@
 package io.github.aedev.flow.data.update
 
+import android.content.Context
 import android.os.Build
+import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.BuildConfig
 import io.github.aedev.flow.data.local.LocalDataManager
 import kotlinx.coroutines.Dispatchers
@@ -19,7 +21,9 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private const val PRIME_WEB_CONFIG = "https://primemonir.netlify.app/api/app-updates?app=prime-tube"
+private const val PRIME_WEB_CONFIG = "https://primemonir.netlify.app/api/app-updates"
+private const val PRIME_WEB_FALLBACK = "https://prime-web.netlify.app/api/app-updates"
+private const val GATE_PREFS = "prime_tube_app_gate"
 private const val GITHUB_CONFIG = "https://raw.githubusercontent.com/primemonir/prime-downloads/main/app-updates/prime-tube.json"
 private const val APP_ID = "prime-tube"
 private const val STABLE_RELEASE_API = "https://api.github.com/repos/primemonir/prime-downloads/releases/latest"
@@ -58,6 +62,7 @@ class UpdateRepository
     constructor(
         private val client: OkHttpClient,
         private val dataManager: LocalDataManager,
+        @ApplicationContext private val context: Context,
     ) {
         private val mutex = Mutex()
         private val isNightly = BuildConfig.UPDATE_CHANNEL == NIGHTLY_CHANNEL
@@ -65,6 +70,62 @@ class UpdateRepository
 
         /** The newest release found this process, or null when none is known or this build is current. */
         val latest: StateFlow<AppRelease?> = _latest.asStateFlow()
+
+        private val _gate = MutableStateFlow<AppGate?>(null)
+
+        /** Maintenance/announcement/force decision; null until first fetch or cache read. */
+        val gate: StateFlow<AppGate?> = _gate.asStateFlow()
+
+        private val gatePrefs
+            get() = context.getSharedPreferences(GATE_PREFS, Context.MODE_PRIVATE)
+
+        /** Last known gate from cache (offline lock), or null. Fail-open: no cache, no lock. */
+        fun cachedGate(): AppGate? {
+            val raw = gatePrefs.getString("gate_json", null) ?: return null
+            val fetchedAt = gatePrefs.getLong("gate_at", 0L)
+            val parsed = runCatching {
+                parsePrimeUpdateConfig(raw).gateState(
+                    APP_ID, BuildConfig.APPLICATION_ID,
+                    BuildConfig.VERSION_CODE, System.currentTimeMillis(),
+                )
+            }.getOrNull() ?: return null
+            // Expired cached lock must not lock; keep announcement/force info.
+            return if (parsed.locked &&
+                !parsed.cachedLockActive(fetchedAt, System.currentTimeMillis())
+            ) {
+                parsed.copy(locked = false)
+            } else {
+                parsed
+            }
+        }
+
+        fun seenAnnouncementId(): String = gatePrefs.getString("seen_announce", "").orEmpty()
+
+        fun markAnnouncementSeen(id: String) {
+            gatePrefs.edit().putString("seen_announce", id).apply()
+        }
+
+        /**
+         * Fetch the gate on every launch: Prime Web primary, old
+         * Prime Web fallback. Any failure is fail-open (cached lock
+         * rules still apply through [cachedGate]).
+         */
+        suspend fun fetchGate(): AppGate? {
+            if (_gate.value == null) _gate.value = cachedGate()
+            val raw = runCatching { get(PRIME_WEB_CONFIG) }.getOrNull()
+                ?: runCatching { get(PRIME_WEB_FALLBACK) }.getOrNull()
+                ?: return _gate.value ?: cachedGate().also { _gate.value = it }
+            val parsed = runCatching {
+                parsePrimeUpdateConfig(raw).gateState(
+                    APP_ID, BuildConfig.APPLICATION_ID,
+                    BuildConfig.VERSION_CODE, System.currentTimeMillis(),
+                )
+            }.getOrNull() ?: return _gate.value ?: cachedGate().also { _gate.value = it }
+            gatePrefs.edit().putString("gate_json", raw)
+                .putLong("gate_at", System.currentTimeMillis()).apply()
+            _gate.value = parsed
+            return parsed
+        }
 
         /** Asks GitHub now. Throws when the request fails, so a check the user started can say so. */
         suspend fun fetch(): AppRelease? = mutex.withLock { fetchLocked() }
@@ -78,14 +139,22 @@ class UpdateRepository
             nowMs: Long = System.currentTimeMillis(),
         ): AppRelease? =
             mutex.withLock {
-                if (!UpdateSchedule.isDue(dataManager.lastUpdateCheck.first(), nowMs)) return@withLock null
+                val gateNow = fetchGate()
+                val mandatory = gateNow?.forceUpdate == true && gateNow.updateAvailable
+                if (!mandatory &&
+                    !UpdateSchedule.isDue(dataManager.lastUpdateCheck.first(), nowMs)
+                ) {
+                    return@withLock null
+                }
                 val release = runCatching { fetchLocked() }.getOrNull() ?: return@withLock null
                 val announced =
                     when (announcement) {
                         UpdateAnnouncement.LAUNCH_PAGE -> dataManager.promptedUpdateVersion.first()
                         UpdateAnnouncement.NOTIFICATION -> dataManager.notifiedUpdateVersion.first()
                     }
-                if (!UpdateSchedule.mayAnnounce(release.version, dataManager.skippedUpdateVersion.first(), announced)) {
+                if (!mandatory && !release.force &&
+                    !UpdateSchedule.mayAnnounce(release.version, dataManager.skippedUpdateVersion.first(), announced)
+                ) {
                     return@withLock null
                 }
                 when (announcement) {
@@ -108,6 +177,7 @@ class UpdateRepository
                         ?.toNightlyReleaseIfNewer(BuildConfig.NIGHTLY_RUN)
                 } else {
                     fetchConfig(PRIME_WEB_CONFIG)
+                        ?: fetchConfig(PRIME_WEB_FALLBACK)
                         ?: fetchConfig(GITHUB_CONFIG)
                         ?: fetchGitHubRelease(STABLE_RELEASE_API)
                             ?.toAppReleaseIfNewer(BuildConfig.VERSION_NAME, Build.SUPPORTED_ABIS.toList())
