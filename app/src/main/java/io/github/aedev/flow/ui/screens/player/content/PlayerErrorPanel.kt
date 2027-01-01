@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Dialpad
 import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestartAlt
@@ -118,7 +119,7 @@ internal fun PlayerErrorPanel(
                     contentPadding = ButtonPadding,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    PanelButtonContent(Icons.Rounded.OpenInBrowser, stringResource(R.string.youtube_sign_in_code))
+                    PanelButtonContent(Icons.Rounded.Dialpad, stringResource(R.string.youtube_sign_in_code))
                 }
             }
             if (showGoogleSignIn) {

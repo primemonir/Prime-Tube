@@ -3,6 +3,7 @@ package io.github.aedev.flow.ui.components.shared
 import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.border
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -14,6 +15,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -62,11 +65,18 @@ fun Modifier.focusLift(
             animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
             label = "focusLift",
         )
+    val shape = MaterialTheme.shapes.large
+    val ringColor = MaterialTheme.colorScheme.primary
     return zIndex(if (isFocused) 1f else 0f)
         .graphicsLayer {
             scaleX = scale.value
             scaleY = scale.value
-        }
+        }.clip(shape)
+        .border(
+            width = if (isFocused) 3.dp else 0.dp,
+            color = if (isFocused) ringColor else ringColor.copy(alpha = 0f),
+            shape = shape,
+        )
 }
 
 /**

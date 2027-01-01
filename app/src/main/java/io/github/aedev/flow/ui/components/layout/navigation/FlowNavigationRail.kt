@@ -3,6 +3,7 @@ package io.github.aedev.flow.ui.components.layout.navigation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuOpen
 import androidx.compose.material.icons.filled.Menu
@@ -65,8 +66,24 @@ internal fun FlowNavigationRail(
             WideNavigationRailItem(
                 selected = selected,
                 onClick = { onTabSelected(tab) },
-                icon = { Icon(imageVector = tab.icon(selected), contentDescription = null) },
-                label = { Text(text = stringResource(tab.labelRes)) },
+                icon = {
+                    Icon(
+                        imageVector = tab.icon(selected),
+                        contentDescription = null,
+                        modifier = Modifier.size(if (railExpanded) 28.dp else 24.dp),
+                    )
+                },
+                label = {
+                    Text(
+                        text = stringResource(tab.labelRes),
+                        style =
+                            if (railExpanded) {
+                                androidx.compose.material3.MaterialTheme.typography.titleMedium
+                            } else {
+                                androidx.compose.material3.MaterialTheme.typography.labelMedium
+                            },
+                    )
+                },
                 railExpanded = railExpanded,
             )
         }

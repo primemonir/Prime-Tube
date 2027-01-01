@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Comment
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.outlined.ClosedCaption
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Settings
@@ -80,6 +81,7 @@ private val UpNextLeadIn = 48.dp
 internal class TvPlayerUtilityActions(
     val onCaptions: () -> Unit,
     val onSave: () -> Unit,
+    val onDownload: () -> Unit,
     val onComments: () -> Unit,
     val onLiveChat: () -> Unit,
     val onInfo: () -> Unit,
@@ -293,6 +295,7 @@ private fun TvPlayerUtilities(
                 )
             }
             add(TvPlayerUtility(Icons.AutoMirrored.Outlined.PlaylistAdd, R.string.save, actions.onSave))
+            add(TvPlayerUtility(Icons.Outlined.Download, R.string.download, actions.onDownload))
             if (isLive) {
                 add(TvPlayerUtility(Icons.Outlined.Forum, R.string.live_chat, actions.onLiveChat))
             } else {

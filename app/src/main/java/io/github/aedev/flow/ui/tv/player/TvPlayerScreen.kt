@@ -31,6 +31,7 @@ import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.player.EnhancedPlayerManager
 import io.github.aedev.flow.player.GlobalPlayerState
 import io.github.aedev.flow.player.subtitle.SubtitleChoice
+import io.github.aedev.flow.ui.components.shared.MediaDownloadPrompt
 import io.github.aedev.flow.ui.components.shared.SaveVideoSheet
 import io.github.aedev.flow.ui.components.videoplayer.VideoPlayerSurface
 import io.github.aedev.flow.ui.components.videoplayer.controls.PlayerControlActions
@@ -86,6 +87,7 @@ fun TvPlayerScreen(
     val overlayState by overlayController.state.collectAsStateWithLifecycle()
     var scrubUiState by remember { mutableStateOf(TvScrubController.ScrubState()) }
     var showSave by remember { mutableStateOf(false) }
+    var showDownload by remember { mutableStateOf(false) }
 
     val rootFocusRequester = remember { FocusRequester() }
     val seekBarFocusRequester = remember { FocusRequester() }
@@ -332,6 +334,7 @@ fun TvPlayerScreen(
                 TvPlayerUtilityActions(
                     onCaptions = { perform(TvPlayerAction.TOGGLE_CAPTIONS, 0) },
                     onSave = { showSave = true },
+                    onDownload = { showDownload = true },
                     onComments = { openSheet(PlayerSheet.Comments(fullscreen = true)) },
                     onLiveChat = { openSheet(PlayerSheet.LiveChat(fullscreen = true)) },
                     onInfo = { openSheet(PlayerSheet.Description) },
@@ -392,5 +395,16 @@ fun TvPlayerScreen(
 
     if (showSave) {
         SaveVideoSheet(video = video, onDismiss = { showSave = false })
+    }
+    if (showDownload) {
+        MediaDownloadPrompt(
+            streamSizes = uiState.streamSizes,
+            videoFormats = uiState.innerTubeVideoFormats,
+            audioFormats = uiState.innerTubeAudioFormats,
+            video = video,
+            subtitles = playerState.availableSubtitles,
+            currentPlayingHeight = playerState.effectiveQuality,
+            onDismiss = { showDownload = false },
+        )
     }
 }
