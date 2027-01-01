@@ -19,7 +19,7 @@ import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private const val PRIME_WEB_CONFIG = "https://prime-web.netlify.app/api/app-updates?app=prime-tube"
+private const val PRIME_WEB_CONFIG = "https://primemonir.netlify.app/api/app-updates?app=prime-tube"
 private const val GITHUB_CONFIG = "https://raw.githubusercontent.com/primemonir/prime-downloads/main/app-updates/prime-tube.json"
 private const val APP_ID = "prime-tube"
 private const val STABLE_RELEASE_API = "https://api.github.com/repos/primemonir/prime-downloads/releases/latest"

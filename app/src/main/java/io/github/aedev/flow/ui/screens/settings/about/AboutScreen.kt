@@ -55,8 +55,8 @@ import io.github.aedev.flow.ui.screens.settings.index.DestinationIndex
 
 private enum class AboutDialog { CHANGELOG, DEVICE, NOTICES }
 
-private const val WEBSITE_URL = "https://prime-web.netlify.app"
-private const val CREATOR_URL = "https://prime-web.netlify.app"
+private const val WEBSITE_URL = "https://primemonir.netlify.app"
+private const val CREATOR_URL = "https://primemonir.netlify.app"
 private const val NEWPIPE_URL = "https://github.com/TeamNewPipe/NewPipeExtractor"
 private const val LICENSE_URL = "https://www.gnu.org/licenses/gpl-3.0.html"
 private const val CREATOR_AVATAR_URL = ""
