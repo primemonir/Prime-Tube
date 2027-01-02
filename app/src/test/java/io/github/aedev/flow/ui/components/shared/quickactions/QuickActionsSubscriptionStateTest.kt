@@ -9,6 +9,7 @@ import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -47,6 +48,7 @@ class QuickActionsSubscriptionStateTest {
             playerManager = { mockk(relaxed = true) },
             musicVideos = mockk(relaxed = true),
             autoDownload = mockk(relaxed = true),
+            aiReporter = mockk(relaxed = true) { every { enabled } returns flowOf(false) },
         )
 
     @Test

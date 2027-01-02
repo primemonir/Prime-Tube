@@ -51,6 +51,7 @@ class ChannelViewModelTest {
                 subscriptionGroupDao = subscriptionGroupDao,
                 notesRepository = notesRepository,
                 playerPreferences = playerPreferences,
+                aiList = mockk(relaxed = true) { every { matcher } returns kotlinx.coroutines.flow.MutableStateFlow(io.github.aedev.flow.data.contentfilter.aislist.AiListMatcher.NONE) },
             )
     }
 

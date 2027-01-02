@@ -40,6 +40,7 @@ class MusicSearchHistoryTest {
                 scrobbleDuringDeepFlow = { false },
             ),
             mockk(relaxed = true),
+            mockk(relaxed = true) { every { matcher } returns kotlinx.coroutines.flow.MutableStateFlow(io.github.aedev.flow.data.contentfilter.aislist.AiListMatcher.NONE) },
         )
 
     @Before
