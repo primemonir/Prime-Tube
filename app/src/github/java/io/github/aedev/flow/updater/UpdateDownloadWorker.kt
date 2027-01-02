@@ -25,7 +25,10 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
+import java.util.concurrent.TimeUnit
+import android.util.Log
 import java.security.MessageDigest
 
 private const val PROGRESS_NOTIFICATION_ID = 9998
@@ -34,6 +37,7 @@ private const val BUFFER_SIZE = 64 * 1024
 private const val PROGRESS_STEP = 0.01f
 private const val PROGRESS_INTERVAL_MS = 250L
 private const val PERCENT = 100
+private const val TAG = "UpdateDownloadWorker"
 
 /**
  * Downloads one release APK in the foreground, hashing it as it arrives. The file is kept only if
@@ -54,15 +58,22 @@ class UpdateDownloadWorker(
             val expectedSha = inputData.getString(KEY_SHA256)
             setForeground(foregroundInfo(null))
             val part = UpdateFiles.partFile(applicationContext, version)
+            val expectedSize = inputData.getLong(KEY_SIZE_BYTES, 0L)
+            if (expectedSize > 0) {
+                val remaining = (expectedSize - part.length()).coerceAtLeast(0L)
+                if (applicationContext.cacheDir.usableSpace < remaining) {
+                    return@withContext fail(UpdateFailure.STORAGE, part)
+                }
+            }
             try {
                 val actualSha = try {
                     download(url, part)
                 } catch (primary: IOException) {
                     // Primary URL failed: one retry on fallbackUrl.
+                    Log.w(TAG, "Primary update download failed, retrying with resume", primary)
                     val fallback = inputData.getString(KEY_FALLBACK_URL)
-                        ?.takeIf { it.isNotBlank() && it != url }
-                        ?: throw primary
-                    part.delete()
+                        ?.takeIf { it.isNotBlank() }
+                        ?: url
                     download(fallback, part)
                 }
                 setProgress(workDataOf(KEY_PHASE to PHASE_VERIFY))
@@ -78,7 +89,9 @@ class UpdateDownloadWorker(
                 notifyReady()
                 Result.success()
             } catch (e: IOException) {
-                fail(if (e.message?.contains("ENOSPC") == true) UpdateFailure.STORAGE else UpdateFailure.NETWORK, part)
+                Log.e(TAG, "Update download failed", e)
+                val storage = e.message?.let { it.contains("ENOSPC") || it.contains("No space") } == true
+                fail(if (storage) UpdateFailure.STORAGE else UpdateFailure.NETWORK, part)
             }
         }
 
@@ -86,22 +99,54 @@ class UpdateDownloadWorker(
         url: String,
         target: File,
     ): String {
+        // The shared client caps a whole call at 60s, which kills a 37MB APK on a slow
+        // link near the end. A download has no total deadline; only a stalled read fails.
         val client =
             EntryPointAccessors
                 .fromApplication(applicationContext, UpdateEntryPoint::class.java)
                 .okHttpClient()
                 .newBuilder()
                 .cache(null)
+                .callTimeout(0, TimeUnit.MILLISECONDS)
+                .readTimeout(60, TimeUnit.SECONDS)
                 .build()
         val digest = MessageDigest.getInstance("SHA-256")
-        client.newCall(Request.Builder().url(url).build()).execute().use { response ->
+        val existing = if (target.exists()) target.length() else 0L
+        val request = Request.Builder().url(url)
+            .apply { if (existing > 0) header("Range", "bytes=$existing-") }
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (response.code == 416 && existing > 0) {
+                // Range beyond EOF: the part file already holds the whole APK.
+                target.inputStream().use { input ->
+                    val buffer = ByteArray(BUFFER_SIZE)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        digest.update(buffer, 0, count)
+                    }
+                }
+                return digest.digest().joinToString("") { "%02x".format(it) }
+            }
             if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
-            val total = response.body.contentLength().takeIf { it > 0 }
-            var read = 0L
+            val append = existing > 0 && response.code == 206
+            if (append) {
+                target.inputStream().use { input ->
+                    val buffer = ByteArray(BUFFER_SIZE)
+                    while (true) {
+                        val count = input.read(buffer)
+                        if (count < 0) break
+                        digest.update(buffer, 0, count)
+                    }
+                }
+            }
+            val bodyLength = response.body.contentLength().takeIf { it > 0 }
+            val total = bodyLength?.let { it + if (append) existing else 0L }
+            var read = if (append) existing else 0L
             var reported = -1f
             var reportedAt = 0L
             response.body.byteStream().use { input ->
-                target.outputStream().use { output ->
+                FileOutputStream(target, append).use { output ->
                     val buffer = ByteArray(BUFFER_SIZE)
                     while (true) {
                         currentCoroutineContext().ensureActive()
@@ -156,7 +201,9 @@ class UpdateDownloadWorker(
         reason: UpdateFailure,
         part: File? = null,
     ): Result {
-        part?.delete()
+        // Keep the partial file on network/storage failure so Retry resumes via Range
+        // instead of restarting from zero; a corrupt file is never kept.
+        if (reason == UpdateFailure.CHECKSUM || reason == UpdateFailure.PACKAGE) part?.delete()
         return Result.failure(workDataOf(KEY_FAILURE to reason.name))
     }
 
@@ -208,6 +255,7 @@ class UpdateDownloadWorker(
         const val KEY_URL = "url"
         const val KEY_FALLBACK_URL = "fallback_url"
         const val KEY_SHA256 = "sha256"
+        const val KEY_SIZE_BYTES = "size_bytes"
         const val KEY_SIGNING_CERT_SHA256 = "signing_cert_sha256"
         const val KEY_VERSION = "version"
         const val KEY_PHASE = "phase"
@@ -239,7 +287,7 @@ internal object UpdateFiles {
         context: Context,
         keepVersion: String?,
     ) {
-        val keep = keepVersion?.let { apkFile(context, it).name }
-        directory(context).listFiles()?.filter { it.name != keep }?.forEach { it.delete() }
+        val keep = keepVersion?.let { setOf(apkFile(context, it).name, partFile(context, it).name) } ?: emptySet()
+        directory(context).listFiles()?.filter { it.name !in keep }?.forEach { it.delete() }
     }
 }

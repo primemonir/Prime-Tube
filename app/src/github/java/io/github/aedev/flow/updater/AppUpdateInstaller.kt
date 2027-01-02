@@ -69,7 +69,7 @@ class AppUpdateInstaller
 
         fun download(release: AppRelease, signingCertificateSha256: String? = null) {
             val apk = release.apk ?: return
-            UpdateFiles.clean(context, keepVersion = null)
+            UpdateFiles.clean(context, keepVersion = release.version)
             val request =
                 OneTimeWorkRequestBuilder<UpdateDownloadWorker>()
                     .setInputData(
@@ -77,6 +77,7 @@ class AppUpdateInstaller
                             UpdateDownloadWorker.KEY_URL to apk.url,
                             UpdateDownloadWorker.KEY_FALLBACK_URL to apk.fallbackUrl,
                             UpdateDownloadWorker.KEY_SHA256 to apk.sha256,
+                            UpdateDownloadWorker.KEY_SIZE_BYTES to apk.sizeBytes,
                             UpdateDownloadWorker.KEY_VERSION to release.version,
                             UpdateDownloadWorker.KEY_SIGNING_CERT_SHA256 to signingCertificateSha256,
                         ),
