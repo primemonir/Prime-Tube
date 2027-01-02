@@ -21,6 +21,7 @@ fun FlowPullToRefreshBox(
     modifier: Modifier = Modifier,
     state: PullToRefreshState = rememberPullToRefreshState(),
     contentAlignment: Alignment = Alignment.TopStart,
+    enabled: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
     PullToRefreshBox(
@@ -29,6 +30,7 @@ fun FlowPullToRefreshBox(
         modifier = modifier,
         state = state,
         contentAlignment = contentAlignment,
+        enabled = enabled,
         indicator = {
             PrimeRefreshIndicator(
                 state = state,

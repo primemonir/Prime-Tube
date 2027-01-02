@@ -223,6 +223,7 @@ internal fun LazyListScope.libraryShelves(
     onDownloadedVideoClick: (List<DownloadedVideo>, Int) -> Unit,
     onDownloadedMusicClick: (List<DownloadedTrack>, Int) -> Unit,
     onSavedShortClick: (Video) -> Unit,
+    onHistoryVideoClick: ((Video) -> Unit)? = null,
 ) {
     sections.forEach { section ->
         val onTitleClick = { onOpenSection(section) }
@@ -233,7 +234,7 @@ internal fun LazyListScope.libraryShelves(
                         section = section,
                         itemsFlow = if (section == LibrarySection.HISTORY) viewModel.history else viewModel.likedMusic,
                         onTitleClick = onTitleClick,
-                        onVideoClick = onVideoClick,
+                        onVideoClick = if (section == LibrarySection.HISTORY) onHistoryVideoClick ?: onVideoClick else onVideoClick,
                         onMusicClick = onMusicClick,
                         onDownloadedVideoClick = onDownloadedVideoClick,
                         onDownloadedMusicClick = onDownloadedMusicClick,

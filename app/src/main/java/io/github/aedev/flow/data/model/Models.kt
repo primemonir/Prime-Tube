@@ -78,6 +78,8 @@ data class Playlist(
     val videos: List<Video> = emptyList(),
     val isLocal: Boolean = true,
     val isCourse: Boolean = false,
+    /** The channel that made it, when the listing names one. */
+    val ownerId: String? = null,
 )
 
 data class Comment(
@@ -102,6 +104,13 @@ data class Comment(
     val isCreator: Boolean = false,
     val isArtist: Boolean = false,
     val image: CommentImage? = null,
+    /** The opaque tokens a signed-in viewer sends to like or unlike this comment; null when read signed out. */
+    val likeAction: String? = null,
+    val unlikeAction: String? = null,
+    val isLiked: Boolean = false,
+    /** What a signed-in reply to this comment is sent with; null when read signed out. */
+    val replyParams: String? = null,
+    /** The tokens the video's creator hearts or unhearts this comment with; null for everyone else. */
     val heartAction: String? = null,
     val unheartAction: String? = null,
     /** What YouTube's menu on this comment lets the signed-in viewer do, such as pin or delete. */

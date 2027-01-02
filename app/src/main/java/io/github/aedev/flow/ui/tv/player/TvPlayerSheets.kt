@@ -36,6 +36,7 @@ import io.github.aedev.flow.ui.screens.player.state.PlayerSheet
 import io.github.aedev.flow.ui.screens.player.state.VideoPlayerPreferencesState
 import io.github.aedev.flow.ui.screens.player.state.VideoPlayerUiState
 import io.github.aedev.flow.ui.screens.player.state.hasTranscriptTrack
+import io.github.aedev.flow.ui.screens.player.state.transcriptTrackUrl
 import io.github.aedev.flow.ui.tv.components.TvSidePanelSurface
 import io.github.aedev.flow.ui.tv.theme.LocalTvDimens
 import kotlinx.coroutines.launch
@@ -118,7 +119,6 @@ internal fun BoxScope.TvPlayerSheets(
                                 scope = scope,
                                 rememberPlaybackSpeed = prefs.rememberPlaybackSpeed,
                                 ambientModeEnabled = prefs.ambientModeEnabled,
-                                ambientGlowEnabled = null,
                                 groupedQualitySelectorEnabled = prefs.groupedQualitySelectorEnabled,
                                 rememberSubtitleLanguage = { language ->
                                     scope.launch { prefs.preferences.setPreferredSubtitleLanguage(language) }
@@ -159,11 +159,10 @@ internal fun BoxScope.TvPlayerSheets(
                             PlayerTranscriptSheetHost(
                                 viewModel = viewModel,
                                 screenState = screenState,
-                                playerState = playerState,
-                                prefs = prefs,
+                                trackUrl = transcriptTrackUrl(playerState, screenState),
+                                tracks = playerState.availableSubtitles,
                                 chapters = uiState.chapters,
                                 artworkUrl = video.thumbnailUrl,
-                                exportTitle = null,
                                 asSidePanel = true,
                                 expandedHeight = panelHeight,
                                 onDismiss = onClose,
@@ -184,8 +183,6 @@ internal fun BoxScope.TvPlayerSheets(
                                 isLoading = uiState.isLiveChatLoading,
                                 onClose = onClose,
                                 modifier = Modifier.fillMaxSize(),
-                                isReplay = !uiState.isLive,
-                                videoId = video.id,
                             )
                         }
 

@@ -24,6 +24,8 @@ data class VideoPlaylistPage(
     val isShortsGrid: Boolean = false,
     /** The count in the header, unavailable videos included. */
     val videoCount: Int? = null,
+    /** YouTube sent a list this app could not read, as opposed to a playlist with nothing to show. */
+    val isUnreadable: Boolean = false,
 )
 
 /**
@@ -45,6 +47,23 @@ internal fun JsonElement.toVideoPlaylistPage(): VideoPlaylistPage {
     val legacyHeader = header["playlistHeaderRenderer"]
     val sidebar = header["playlistSidebarPrimaryInfoRenderer"]
     val owner = pageHeader?.headerOwner() ?: legacyHeader?.legacyOwner()
+    val videoCount =
+        sidebar
+            ?.get("stats")
+            .arrayOrNull()
+            ?.firstOrNull()
+            .youtubeText()
+            ?.filter(Char::isDigit)
+            ?.toIntOrNull()
+    val videos =
+        items
+            .mapNotNull { item ->
+                when (val feedItem = item.toFeedItem(FeedItemOwner())) {
+                    is FeedItem.VideoItem -> feedItem.video
+                    is FeedItem.ShortItem -> feedItem.video
+                    else -> null
+                }
+            }.distinctBy { it.id }
     return VideoPlaylistPage(
         title =
             (
@@ -77,26 +96,12 @@ internal fun JsonElement.toVideoPlaylistPage(): VideoPlaylistPage {
                 .objectOrNull()
                 ?.get("thumbnail")
                 .largestImageUrl(),
-        videos =
-            items
-                .mapNotNull { item ->
-                    when (val feedItem = item.toFeedItem(FeedItemOwner())) {
-                        is FeedItem.VideoItem -> feedItem.video
-                        is FeedItem.ShortItem -> feedItem.video
-                        else -> null
-                    }
-                }.distinctBy { it.id },
+        videos = videos,
         continuation = items.lastOrNull().continuationToken(),
         isCourse = header["courseProgressViewModel"] != null,
         isShortsGrid = isShortsGrid,
-        videoCount =
-            sidebar
-                ?.get("stats")
-                .arrayOrNull()
-                ?.firstOrNull()
-                .youtubeText()
-                ?.filter(Char::isDigit)
-                ?.toIntOrNull(),
+        videoCount = videoCount,
+        isUnreadable = videos.isEmpty() && (videoCount ?: 0) > 0 && findRenderers("messageRenderer").isEmpty(),
     )
 }
 

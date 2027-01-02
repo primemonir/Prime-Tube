@@ -83,11 +83,11 @@ class KeptPlaylists
         }
     }
 
-/** A hash of what the viewer can change in a playlist: its name, description, cover, library and videos in order. */
+/** A hash of what the viewer can change in a playlist: its name, description, library and videos in order. */
 internal fun playlistContents(
     entity: PlaylistEntity,
     videos: List<Video>,
-): Int = listOf(entity.name, entity.description, entity.customCover, entity.isMusic, videos.map { it.id }).hashCode()
+): Int = listOf(entity.name, entity.description, entity.isMusic, videos.map { it.id }).hashCode()
 
 /** What becomes of a kept copy once the account lists its playlist again. */
 internal enum class KeptFate {

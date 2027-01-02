@@ -86,7 +86,7 @@ fun TvSearchScreen(
     onOpenMood: (MoodAndGenres.Item) -> Unit,
     onOpenMoods: () -> Unit,
     onStartRadio: (MusicTrack) -> Unit,
-    onPlayWatchPlaylist: suspend (playlistId: String, params: String?, shuffle: Boolean) -> Boolean,
+    onPlayWatchPlaylist: suspend (playlistId: String, params: String?) -> Boolean,
     modifier: Modifier = Modifier,
     musicViewModel: MusicSearchViewModel = hiltViewModel(),
 ) {
@@ -95,7 +95,9 @@ fun TvSearchScreen(
     val softwareKeyboard = LocalSoftwareKeyboardController.current
     val uiState by viewModel.uiState.collectAsState()
     var kind by rememberSaveable { mutableStateOf(MediaKind.Videos) }
-    val state = rememberSearchState(viewModel, suggestionsActive = { kind != MediaKind.Music })
+    // Prime's rememberSearchState has no suggestionsActive gate; suggestions keep
+    // refreshing in Music kind too, they are just not shown there.
+    val state = rememberSearchState(viewModel)
     val quickActions = sharedQuickActionsViewModel()
     val submitVideo = rememberSearchSubmitter(viewModel, state, quickActions)
     val pagingItems = viewModel.searchResults.collectAsLazyPagingItems()
@@ -152,7 +154,6 @@ fun TvSearchScreen(
                     placeholder = stringResource(R.string.search_videos_channels_placeholder),
                     onSearch = { submit() },
                     modifier = Modifier.weight(1f),
-                    privateKeyboard = state.deepFlow.active,
                 )
                 if (voiceSearchAvailable) {
                     IconButton(onClick = { launchVoiceSearch(context.getString(R.string.search_voice_prompt), voiceLauncher::launch) }) {
@@ -176,13 +177,14 @@ fun TvSearchScreen(
                     onPlaylistClick = onOpenMusicPlaylist,
                     onMoodClick = onOpenMood,
                     onMoodsSeeAll = onOpenMoods,
-                    onStartRadio = onStartRadio,
-                    onPlayWatchPlaylist = onPlayWatchPlaylist,
+                    // Prime's MusicSearchBody takes no radio/watch-playlist/fill callbacks
+                    // (radio lives in its quick-actions sheet); picking a suggestion only
+                    // needs the keyboard put away, as on the phone.
                     dismissSearchInput = {
                         val searched = musicViewModel.query.value
                         if (searched != text.text.toString()) text.setTextAndPlaceCursorAtEnd(searched)
                     },
-                    onFillSuggestion = text::setTextAndPlaceCursorAtEnd,
+                    onSuggestionPicked = { softwareKeyboard?.hide() },
                 )
             } else if (uiState.query.isBlank() || state.isTyping) {
                 SearchSuggestionsPanel(
@@ -199,7 +201,6 @@ fun TvSearchScreen(
                     },
                     onFill = text::setTextAndPlaceCursorAtEnd,
                     onDeleteHistoryItem = state::deleteHistoryItem,
-                    swipeToRemove = false,
                     onClearHistory = state::clearHistory,
                 )
             } else {
@@ -217,10 +218,6 @@ fun TvSearchScreen(
                     onPlaylistClick = onPlaylistClick,
                     onShortsQueue = { source -> source.openAtVideoId?.let(onPlayVideoId) },
                     dismissKeyboard = state::stopTyping,
-                    onSearch = { query ->
-                        text.setTextAndPlaceCursorAtEnd(query)
-                        submitVideo(query, uiState.filters)
-                    },
                     maxAutoColumns = dimens.feedMaxColumns,
                     minCellWidth = dimens.feedCardMinWidth,
                 )

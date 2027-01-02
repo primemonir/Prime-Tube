@@ -91,11 +91,9 @@ fun FlowTvApp(
         playerViewModel.playVideo(video)
     }
 
-    fun playFromHistory(video: Video) {
-        returnFocus.key = video.id
-        EnhancedMusicPlayerManager.pause()
-        playerViewModel.playFromHistory(video)
-    }
+    // Prime's player has no separate history entry point: playVideo resumes from the
+    // saved position, which is what the history/continue-watching rows need.
+    fun playFromHistory(video: Video) = play(video)
 
     fun playPlaylist(
         videos: List<Video>,
@@ -108,7 +106,8 @@ fun FlowTvApp(
         returnFocus.key = start.id
         EnhancedMusicPlayerManager.pause()
         GlobalPlayerState.setCurrentVideo(start)
-        playerViewModel.playPlaylist(videos, startIndex, title, shuffle, more)
+        // Prime's queue takes no page source, so [more] cannot extend it; the loaded list plays as-is.
+        playerViewModel.playPlaylist(videos, startIndex, title, shuffle)
     }
 
     // Metadata is resolved by playVideo -> loadVideoInfo; the stub only seeds the id.

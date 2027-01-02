@@ -221,13 +221,14 @@ fun TvNavHost(
             TvScreenFrame {
                 PlaylistDetailScreen(
                     onNavigateBack = { navController.popBackStack() },
-                    onPlayPlaylist = { videos, index, shuffle, title, more ->
+                    // Prime's PlaylistDetailScreen gives no queue page source, hence null for `more`.
+                    onPlayPlaylist = { videos, index, shuffle, title ->
                         val start = videos[index]
                         if (start.isMusic) {
                             val tracks = videos.filter { it.isMusic }.map { it.toMusicTrack() }
                             musicPlayerViewModel.loadAndPlayTrack(start.toMusicTrack(), tracks, title)
                         } else {
-                            onPlayPlaylist(videos, index, title, shuffle, more)
+                            onPlayPlaylist(videos, index, title, shuffle, null)
                         }
                     },
                 )

@@ -17,6 +17,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.outlined.ManageAccounts
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.PersonAdd
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -128,6 +129,7 @@ internal fun ProfileSwitchSheet(
     onManage: () -> Unit,
     onDismiss: () -> Unit,
     entry: ProfileSheetEntry? = null,
+    onOpenNotifications: (() -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val atLimit = profiles.size >= ProfileRegistry.MAX_PROFILES
@@ -147,6 +149,19 @@ internal fun ProfileSwitchSheet(
             rows =
                 listOfNotNull(
                     entry?.let { QuickActionRow("profiles.entry") { shape -> it.Row(shape, closeSheet = sheet::close) } },
+                    onOpenNotifications?.let { open ->
+                        QuickActionRow("profiles.notifications") { shape ->
+                            FlowNavRow(
+                                title = stringResource(R.string.notifications),
+                                onClick = {
+                                    sheet.close()
+                                    open()
+                                },
+                                leadingIcon = Icons.Outlined.Notifications,
+                                shape = shape,
+                            )
+                        }
+                    },
                     QuickActionRow("profiles.add") { shape ->
                         FlowNavRow(
                             title = stringResource(R.string.profiles_add),

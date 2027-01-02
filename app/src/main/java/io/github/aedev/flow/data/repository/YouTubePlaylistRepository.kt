@@ -85,7 +85,7 @@ class YouTubePlaylistRepository
         suspend fun firstPage(playlistId: String): RemotePlaylistPage? {
             val page =
                 fetch { if (isMix(playlistId)) YouTube.mixPlaylistPage(playlistId) else YouTube.videoPlaylistPage(playlistId) }
-                    ?.takeIf { it.title != null || it.videos.isNotEmpty() } ?: return null
+                    ?.takeIf { (it.title != null || it.videos.isNotEmpty()) && !it.isUnreadable } ?: return null
             // A Shorts grid stops at 100 with no next page; its "show unavailable" view is a list
             // that pages through every video. Only grids ask for it: on a list it would add
             // unplayable entries that look playable.

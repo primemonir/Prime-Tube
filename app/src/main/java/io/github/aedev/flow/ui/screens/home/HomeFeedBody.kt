@@ -176,6 +176,7 @@ internal fun HomeFeedBody(
     onNavigateToHistory: () -> Unit,
     onOpenShortsFeed: () -> Unit,
     showShorts: Boolean = true,
+    onContinueWatchingClick: ((Video) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -229,7 +230,7 @@ internal fun HomeFeedBody(
                     gridState = gridStates.feed,
                     onVideoClick = onVideoClick,
                     onEnrichChannelMetadata = viewModel::enrichChannelMetadataIfMissing,
-                    onContinueWatchingClick = { entry -> onVideoClick(entry.toResumeVideo()) },
+                    onContinueWatchingClick = { entry -> (onContinueWatchingClick ?: onVideoClick)(entry.toResumeVideo()) },
                     onContinueWatchingRemove = viewModel::removeContinueWatchingEntry,
                     onShortClick = { shelf, tapped ->
                         onShortClick(viewModel.shortsShelfSource(shelf, tapped))

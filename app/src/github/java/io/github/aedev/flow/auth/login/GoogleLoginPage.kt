@@ -13,11 +13,17 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -31,9 +37,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import io.github.aedev.flow.R
-import io.github.aedev.flow.ui.components.shared.FlowErrorState
 
 /** What the login page is doing: how far a load is, whether Back has a page to go to, and why it stopped. */
 private class LoginPageState {
@@ -84,11 +91,31 @@ private fun LoginFailure(
     onRetry: (() -> Unit)?,
     onClose: () -> Unit,
 ) {
-    FlowErrorState(
-        error = stringResource(message),
-        onRetry = onRetry,
-        secondaryAction = { TextButton(onClick = onClose) { Text(stringResource(R.string.close)) } },
-    )
+    // Prime's FlowErrorState takes a non-null retry and no secondary action, so the
+    // retry-or-close choice is laid out here instead of forcing a retry that cannot work.
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(
+            modifier = Modifier.padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(
+                text = stringResource(message),
+                style = MaterialTheme.typography.bodyLarge,
+                textAlign = TextAlign.Center,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (onRetry != null) {
+                    Button(onClick = onRetry) { Text(stringResource(R.string.action_retry)) }
+                }
+                TextButton(onClick = onClose) { Text(stringResource(R.string.close)) }
+            }
+        }
+    }
 }
 
 /** Null when the device has no WebView, or it is being updated. */

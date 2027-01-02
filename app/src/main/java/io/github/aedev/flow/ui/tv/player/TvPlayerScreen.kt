@@ -325,7 +325,14 @@ fun TvPlayerScreen(
                 ),
             utilityActions =
                 TvPlayerUtilityActions(
-                    onLike = { viewModel.toggleLike(video, video.title) },
+                    onLike = {
+                        // Prime's view model splits the toggle: like, or remove the like state.
+                        if (uiState.likeState == "LIKED") {
+                            viewModel.removeLikeState(video.id)
+                        } else {
+                            viewModel.likeVideo(video.id, video.title, video.thumbnailUrl, video.channelName, video.channelId)
+                        }
+                    },
                     onSubscribe = {
                         val avatar = uiState.channelAvatarUrl?.takeIf(String::isNotEmpty) ?: video.channelThumbnailUrl
                         viewModel.toggleSubscription(video.channelId, video.channelName, avatar.orEmpty())

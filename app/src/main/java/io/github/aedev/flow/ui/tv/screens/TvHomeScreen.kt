@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -71,6 +72,9 @@ fun TvHomeScreen(
         if (feedEnabled && chips.chips.size > 1) {
             HomeChipRow(
                 state = chips,
+                // Prime's chip row collapses with a top-app-bar scroll state; TV has no
+                // collapsing bar, so a fresh state keeps it fully expanded.
+                scrollState = rememberTopAppBarState(),
                 onSelect = viewModel::selectChip,
                 modifier = Modifier.dpadFocusGroup(),
             )

@@ -36,11 +36,11 @@ import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalToggleButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
+import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.ToggleButtonShapes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -62,7 +62,6 @@ import androidx.compose.ui.unit.dp
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.model.SponsorBlockSegment
 import io.github.aedev.flow.data.model.Video
-import io.github.aedev.flow.innertube.models.response.VideoChapter
 import io.github.aedev.flow.ui.components.shared.ChannelAvatarImage
 import io.github.aedev.flow.ui.components.shared.FocusLiftDefaults
 import io.github.aedev.flow.ui.components.shared.MediaPlaybackControls
@@ -80,6 +79,7 @@ import io.github.aedev.flow.ui.theme.PlayerScrimContentSecondary
 import io.github.aedev.flow.ui.theme.PlayerScrimEdgeGradient
 import io.github.aedev.flow.ui.tv.theme.LocalTvDimens
 import io.github.aedev.flow.utils.formatDuration
+import org.schabi.newpipe.extractor.stream.StreamSegment
 
 private val AvatarSize = 28.dp
 private val ChannelNameMaxWidth = 240.dp
@@ -124,7 +124,7 @@ internal fun BoxScope.TvPlayerControls(
     durationMs: () -> Long,
     scrubTargetMs: Long?,
     bufferedFraction: Float,
-    chapters: List<VideoChapter>,
+    chapters: List<StreamSegment>,
     sponsorSegments: List<SponsorBlockSegment>,
     sponsorColors: Map<String, Color>,
     playActions: PlayerControlActions,
@@ -459,7 +459,15 @@ private fun TvPlayerUtilityButton(
             checked = utility.checked,
             onCheckedChange = { utility.onClick() },
             shapes = shapes,
-            colors = FilledTonalToggleButtonDefaults.colors(),
+            // Prime's Material3 has no FilledTonalToggleButtonDefaults; these are the tonal
+            // colours it would have supplied.
+            colors =
+                ToggleButtonDefaults.toggleButtonColors(
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                    checkedContainerColor = MaterialTheme.colorScheme.secondary,
+                    checkedContentColor = MaterialTheme.colorScheme.onSecondary,
+                ),
             contentPadding = PaddingValues(0.dp),
             interactionSource = interactionSource,
             modifier = Modifier.size(width = UtilityButtonWidth, height = UtilityButtonHeight),

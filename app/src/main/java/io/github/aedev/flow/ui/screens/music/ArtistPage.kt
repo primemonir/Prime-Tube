@@ -95,7 +95,7 @@ fun ArtistPageError(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ArtistPage(
+internal fun ArtistPage(
     artistDetails: ArtistDetails,
     onBackClick: () -> Unit,
     onTrackClick: (MusicTrack, List<MusicTrack>) -> Unit,

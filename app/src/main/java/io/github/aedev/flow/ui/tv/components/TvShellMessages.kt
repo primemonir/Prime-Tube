@@ -13,7 +13,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -30,7 +29,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import io.github.aedev.flow.ui.components.shared.quickactions.QuickActionsHost
-import io.github.aedev.flow.ui.screens.player.dialogs.PlayerQueueSheetHost
 import io.github.aedev.flow.ui.tv.theme.LocalTvDimens
 
 private val DirectionKeys = setOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight)
@@ -44,13 +42,9 @@ internal fun TvShellMessages(
     snackbarHostState: SnackbarHostState,
     bottomOffset: Dp,
 ) {
-    var showQueue by rememberSaveable { mutableStateOf(false) }
-    QuickActionsHost(snackbarHostState, onOpenQueue = { showQueue = true })
-    if (showQueue) {
-        TvSheetPresenter.Present(onDismiss = { showQueue = false }, onBack = null) {
-            PlayerQueueSheetHost(asSidePanel = true, expandedHeight = null, onDismiss = { showQueue = false })
-        }
-    }
+    // Prime's QuickActionsHost has no queue-open signal (add-to-queue only toasts), so
+    // there is no queue sheet to raise from here.
+    QuickActionsHost(snackbarHostState)
     Box(Modifier.fillMaxSize().padding(bottom = LocalTvDimens.current.overscanVertical + bottomOffset)) {
         SnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter)) { data ->
             if (data.visuals.actionLabel == null) Snackbar(data) else TvActionSnackbar(data)

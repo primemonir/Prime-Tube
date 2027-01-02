@@ -7,6 +7,7 @@ import io.github.aedev.flow.data.model.RichTextEmoji
 import io.github.aedev.flow.data.model.RichTextHighlight
 import io.github.aedev.flow.data.model.RichTextSpan
 import io.github.aedev.flow.data.model.RichTextTarget
+import io.github.aedev.flow.innertube.pages.channel.findFirstRenderer
 import io.github.aedev.flow.utils.YouTubeLink
 import io.github.aedev.flow.utils.youTubeBrowseLink
 import kotlinx.serialization.json.JsonElement
@@ -15,7 +16,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.longOrNull
 
-private const val HEART_STATE_HEARTED = "TOOLBAR_HEART_STATE_HEARTED"
+private val HeartedStates = setOf("TOOLBAR_HEART_STATE_HEARTED", "TOOLBAR_HEART_STATE_HEARTED_EDITABLE")
+private const val LIKE_STATE_LIKED = "TOOLBAR_LIKE_STATE_LIKED"
 
 /**
  * Entity payloads keyed by the key a `commentViewModel` points at.
@@ -97,6 +99,13 @@ internal fun JsonObject.toModernComment(
             .objectOrNull()
             ?.get("commentSurfaceEntityPayload")
             .objectOrNull()
+    val surface =
+        this["toolbarSurfaceKey"]
+            .stringOrNull()
+            ?.let { mutations[it] }
+            .objectOrNull()
+            ?.get("engagementToolbarSurfaceEntityPayload")
+            .objectOrNull()
     return Comment(
         id = id,
         author = author?.get("displayName").stringOrNull().orEmpty(),
@@ -120,12 +129,20 @@ internal fun JsonObject.toModernComment(
         richText = richText,
         likeCountText = likeCountText,
         pinnedByText = resolvedPinnedText,
-        isHearted = toolbarState?.get("heartState").stringOrNull() == HEART_STATE_HEARTED,
+        isHearted = toolbarState?.get("heartState").stringOrNull() in HeartedStates,
         heartedByText = toolbar?.get("heartActiveTooltip").stringOrNull(),
         isVerified = author?.get("isVerified").booleanOrFalse(),
         isCreator = author?.get("isCreator").booleanOrFalse(),
         isArtist = author?.get("isArtist").booleanOrFalse(),
         image = commentSurface?.get("imageAttachmentViewModel").toCommentImage(),
+        likeAction = surface?.commentAction("likeCommand"),
+        unlikeAction = surface?.commentAction("unlikeCommand"),
+        isLiked = toolbarState?.get("likeState").stringOrNull() == LIKE_STATE_LIKED,
+        replyParams = surface?.get("replyCommand")?.findFirstRenderer("createReplyParams").stringOrNull(),
+        heartAction = surface?.heartToolbarAction(unheart = false),
+        unheartAction = surface?.heartToolbarAction(unheart = true),
+        menuActions = (surface?.get("menuCommand") ?: commentSurface ?: entity).commentMenuActions(),
+        isOwn = author?.get("isCurrentUser").booleanOrFalse(),
     )
 }
 
@@ -148,6 +165,7 @@ private fun JsonElement?.intOrZero(): Int = (this as? JsonPrimitive)?.intOrNull 
 
 internal fun JsonObject.toLegacyComment(repliesRenderer: JsonObject?): Comment? {
     val id = this["commentId"].stringOrNull()?.takeIf(String::isNotBlank) ?: return null
+    val creatorHeart = findFirstRenderer("creatorHeartRenderer").objectOrNull()
     return Comment(
         id = id,
         author = this["authorText"].youtubeText().orEmpty(),
@@ -169,6 +187,10 @@ internal fun JsonObject.toLegacyComment(repliesRenderer: JsonObject?): Comment? 
         likeCountText = this["voteCount"].youtubeText().orEmpty(),
         isVerified = this["authorCommentBadge"] != null,
         image = this["imageAttachmentViewModel"].toCommentImage(),
+        isHearted = creatorHeart?.get("isHearted").booleanOrFalse(),
+        heartAction = creatorHeart?.get("heartEndpoint")?.findFirstRenderer("performCommentActionEndpoint").commentActionToken(),
+        unheartAction = creatorHeart?.get("unheartEndpoint")?.findFirstRenderer("performCommentActionEndpoint").commentActionToken(),
+        menuActions = this["actionMenu"].commentMenuActions(),
     )
 }
 
@@ -378,3 +400,14 @@ private fun JsonElement?.intOrNull(): Int? = (this as? JsonPrimitive)?.intOrNull
 private fun JsonElement?.longOrNull(): Long? = (this as? JsonPrimitive)?.longOrNull
 
 internal fun JsonElement?.booleanOrFalse(): Boolean = (this as? JsonPrimitive)?.content?.toBoolean() == true
+
+/** The `perform_comment_action` token behind one of a comment's toolbar commands, however deep YouTube nests it. */
+private fun JsonObject.commentAction(command: String): String? =
+    this[command]
+        ?.findFirstRenderer("performCommentActionEndpoint")
+        .objectOrNull()
+        ?.get("action")
+        .stringOrNull()
+        ?.takeIf(String::isNotBlank)
+
+private fun JsonElement?.commentActionToken(): String? = objectOrNull()?.get("action").stringOrNull()?.takeIf(String::isNotBlank)

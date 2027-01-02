@@ -1882,7 +1882,10 @@ object YouTube {
             )
         }
 
-    suspend fun playlistContinuation(continuation: String): Result<PlaylistContinuationPage> =
+    suspend fun playlistContinuation(
+        continuation: String,
+        playlistId: String? = null,
+    ): Result<PlaylistContinuationPage> =
         runCatching {
             val response =
                 innerTube
@@ -1891,6 +1894,8 @@ object YouTube {
                         continuation = continuation,
                         browseId = "",
                         setLogin = true,
+                        // Names the page the token continues, so a private playlist's page can be signed.
+                        continuationOf = playlistId?.let { "VL$it" },
                     ).body<BrowseResponse>()
 
             val mainContents =

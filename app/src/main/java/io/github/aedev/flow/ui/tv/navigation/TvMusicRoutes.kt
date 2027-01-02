@@ -80,9 +80,9 @@ internal fun NavGraphBuilder.tvMusicRoutes(
                 browseId = browseId,
                 params = entry.arguments?.getString(TvRoutes.ARTIST_ITEMS_PARAMS_ARG),
                 onBackClick = { navController.popBackStack() },
-                onPlayTracks = { tracks, index ->
-                    tracks.getOrNull(index)?.let { musicPlayerViewModel.loadAndPlayTrack(it, tracks) }
-                },
+                // Prime's screen hands back only the tapped song, so it plays without the
+                // section's queue behind it.
+                onTrackClick = { song -> musicPlayerViewModel.loadAndPlayTrack(convertSongToMusicTrack(song), emptyList()) },
                 onAlbumClick = { navController.navigate(TvRoutes.musicCollection(it)) },
                 onArtistClick = { navController.navigate(TvRoutes.musicArtist(it)) },
                 onPlaylistClick = { navController.navigate(TvRoutes.musicCollection(it)) },
@@ -103,7 +103,6 @@ internal fun NavGraphBuilder.tvMusicRoutes(
                         onCollectionClick = { navController.navigate(TvRoutes.musicCollection(it)) },
                         onPlayNext = musicPlayerViewModel::playNext,
                         onAddToQueue = musicPlayerViewModel::addToQueue,
-                        onStartRadio = musicPlayerViewModel::startRadio,
                     ),
             )
         }
@@ -135,7 +134,6 @@ internal fun NavGraphBuilder.tvMusicRoutes(
                 onAlbumClick = { navController.navigate(TvRoutes.musicCollection(it)) },
                 onArtistClick = { navController.navigate(TvRoutes.musicArtist(it)) },
                 onPlaylistClick = { navController.navigate(TvRoutes.musicCollection(it)) },
-                onMoreClick = { navController.navigate(TvRoutes.musicBrowse(it)) },
             )
         }
     }
