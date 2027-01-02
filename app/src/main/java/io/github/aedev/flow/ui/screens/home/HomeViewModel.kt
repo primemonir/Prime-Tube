@@ -58,6 +58,7 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -141,6 +142,11 @@ class HomeViewModel
             // Next pages of earlier searches a short load-more page may fetch.
             private const val DEEPER_SEARCH_PAGES = 2
             private const val SEARCH_TIMEOUT_MS = 6_000L
+
+            // Visible cards ask for channel metadata one by one as they compose; coalesce a
+            // screenful into one bounded batch and one state update instead of a launch each.
+            private const val CHANNEL_METADATA_BATCH_DELAY_MS = 200L
+            private const val CHANNEL_METADATA_BATCH_MAX = 16
         }
 
         private val relatedPickIds = ConcurrentHashMap.newKeySet<String>()
@@ -149,10 +155,18 @@ class HomeViewModel
             java.util.concurrent.ConcurrentHashMap
                 .newKeySet<String>()
 
+        // Cards waiting for the next coalesced channel-metadata batch, by video id.
+        private val pendingChannelMetadata = LinkedHashMap<String, Video>()
+        private val pendingChannelMetadataLock = Any()
+        private var channelMetadataFlushJob: Job? = null
+
         private val _uiState = MutableStateFlow(HomeUiState())
         val uiState: StateFlow<HomeUiState> =
             _uiState
                 .map(HomeUiState::withUniqueLazyContent)
+                // De-duplicating the whole feed is pure list work over immutable snapshots, so it
+                // runs on Default instead of the main thread on every state update.
+                .flowOn(PerformanceDispatcher.parsing)
                 .stateIn(
                     scope = viewModelScope,
                     started = SharingStarted.WhileSubscribed(UI_STATE_SUBSCRIPTION_TIMEOUT_MS),
@@ -1494,37 +1508,66 @@ class HomeViewModel
             return updatedSnapshot
         }
 
+        /**
+         * A visible card asks for its channel metadata. Requests are coalesced for a beat and
+         * flushed as one bounded batch with a single state update, so a screenful of cards (or a
+         * fast scroll) cannot launch a fetch and a full feed re-map per card. The repository
+         * bounds the actual fetches globally and remembers failures, so re-asking for a card
+         * that could not be resolved costs no network until its failure entry expires.
+         */
         fun enrichChannelMetadataIfMissing(video: Video) {
-            val videoId = video.id
-            if (!video.needsChannelMetadata() || !channelMetadataEnrichmentInFlight.add(videoId)) return
+            if (!video.needsChannelMetadata() || !channelMetadataEnrichmentInFlight.add(video.id)) return
+            synchronized(pendingChannelMetadataLock) {
+                pendingChannelMetadata[video.id] = video
+                if (channelMetadataFlushJob?.isActive != true) {
+                    channelMetadataFlushJob =
+                        viewModelScope.launch {
+                            delay(CHANNEL_METADATA_BATCH_DELAY_MS)
+                            flushPendingChannelMetadata()
+                        }
+                }
+            }
+        }
 
-            viewModelScope.launch(PerformanceDispatcher.networkIO) {
+        private suspend fun flushPendingChannelMetadata() {
+            while (true) {
+                val batch =
+                    synchronized(pendingChannelMetadataLock) {
+                        if (pendingChannelMetadata.isEmpty()) {
+                            channelMetadataFlushJob = null
+                            return
+                        }
+                        val next = pendingChannelMetadata.values.take(CHANNEL_METADATA_BATCH_MAX)
+                        next.forEach { pendingChannelMetadata.remove(it.id) }
+                        next
+                    }
                 try {
-                    val enriched =
+                    val originalById = batch.associateBy { it.id }
+                    val updates =
                         repository
-                            .enrichMissingChannelMetadata(listOf(video), limit = 1)
-                            .firstOrNull()
-                            ?: return@launch
-                    if (enriched == video) return@launch
-
-                    _uiState.update { state ->
-                        val updated =
-                            state.videos.map { current ->
-                                if (current.id != videoId) {
-                                    current
-                                } else {
-                                    current.withChannelMetadataFrom(enriched)
+                            .enrichMissingChannelMetadata(batch, limit = batch.size)
+                            .filter { enriched -> originalById[enriched.id] != enriched }
+                            .associateBy { it.id }
+                    if (updates.isNotEmpty()) {
+                        _uiState.update { state ->
+                            val updated =
+                                state.videos.map { current ->
+                                    updates[current.id]?.let(current::withChannelMetadataFrom) ?: current
                                 }
+                            if (updated == state.videos) {
+                                state
+                            } else {
+                                HomeFeedCache.update(updated, state.shorts)
+                                state.copy(videos = updated)
                             }
-                        if (updated == state.videos) {
-                            state
-                        } else {
-                            HomeFeedCache.update(updated, state.shorts)
-                            state.copy(videos = updated)
                         }
                     }
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (error: Exception) {
+                    Log.d(TAG, "Channel metadata batch failed: ${error.message}")
                 } finally {
-                    channelMetadataEnrichmentInFlight.remove(videoId)
+                    batch.forEach { channelMetadataEnrichmentInFlight.remove(it.id) }
                 }
             }
         }

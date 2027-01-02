@@ -1,8 +1,10 @@
 package io.github.aedev.flow.data.model
 
+import androidx.compose.runtime.Immutable
 import kotlinx.serialization.Serializable
 import org.schabi.newpipe.extractor.Page
 
+@Immutable
 @Serializable
 data class VideoCollaborator(
     val name: String,
@@ -11,6 +13,10 @@ data class VideoCollaborator(
     val subscriberCountText: String = "",
 )
 
+// Immutable: every field is a val and the list fields are only ever replaced via copy(), never
+// mutated in place (verified across the codebase), so cards taking a Video can skip recomposition
+// when the same instance comes back around.
+@Immutable
 data class Video(
     val id: String,
     val title: String,

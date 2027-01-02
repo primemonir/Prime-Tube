@@ -129,7 +129,12 @@ internal fun FullMusicPlayerContent(
 
     FullPlayerSheets(sheets, uiState.currentTrack, isPlayerSheetExpanded)
 
-    LaunchedEffect(track.videoId) {
+    // This tree stays composed warm behind the mini player, so without the expanded gate every
+    // track change fired these fetches for a player nobody had opened. They now run on first
+    // expand (and on track changes while expanded); re-expanding is free because both calls
+    // dedupe in the ViewModel — related by track id, lyrics by already-loaded state.
+    LaunchedEffect(track.videoId, isPlayerSheetExpanded) {
+        if (!isPlayerSheetExpanded) return@LaunchedEffect
         // A song swapped for its video keeps the song's related list rather than fetching another.
         viewModel.fetchRelatedContent(videoSwitch.listenId(track.videoId))
         // [track] comes from the manager a frame late, so a different song here only means a newer one was chosen.

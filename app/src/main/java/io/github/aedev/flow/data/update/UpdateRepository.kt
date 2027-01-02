@@ -6,6 +6,9 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.BuildConfig
 import io.github.aedev.flow.data.local.LocalDataManager
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,7 +20,6 @@ import okhttp3.CacheControl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
-import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -35,15 +37,13 @@ private const val GITHUB_JSON = "application/vnd.github+json"
 /** Where an automatic check may surface a release; each announces a version once. */
 enum class UpdateAnnouncement { LAUNCH_PAGE, NOTIFICATION }
 
-/** How the automatic checks space themselves out and which releases they may show. */
+/**
+ * Which releases the automatic checks may show. There is no cooldown:
+ * the check runs on every app entry (boss order 2027-01-02, after the
+ * old 24h cooldown hid the code30 popup on code29), and a version
+ * still announces only once per surface.
+ */
 internal object UpdateSchedule {
-    val COOLDOWN_MS: Long = TimeUnit.HOURS.toMillis(24)
-
-    fun isDue(
-        lastCheckMs: Long,
-        nowMs: Long,
-    ): Boolean = nowMs < lastCheckMs || nowMs - lastCheckMs >= COOLDOWN_MS
-
     fun mayAnnounce(
         version: String,
         skippedVersion: String?,
@@ -51,10 +51,23 @@ internal object UpdateSchedule {
     ): Boolean = version != skippedVersion && version != announcedVersion
 }
 
+/** One launch check: the fresh gate plus the release to announce, if any. */
+data class LaunchCheck(
+    val gate: AppGate?,
+    val release: AppRelease?,
+)
+
 /**
  * The one place Flow asks GitHub about releases. The launch check, the background worker and the
  * Settings button all come through here, so a cold start never fetches twice and a skipped version
  * stays skipped everywhere.
+ *
+ * Every check is a single fetch round: the three config sources are fetched in parallel
+ * (one bounded async/awaitAll round) and both the gate and the release are derived from
+ * that one round — the gate from the highest-priority source that answered, the release
+ * as the highest versionCode among all sources. JSON parsing and prefs work run on IO,
+ * never on the caller's (main) thread. The check itself still runs on every app entry
+ * with no cooldown (boss order); only the duplicated sequential fetches are gone.
  */
 @Singleton
 class UpdateRepository
@@ -79,8 +92,20 @@ class UpdateRepository
         private val gatePrefs
             get() = context.getSharedPreferences(GATE_PREFS, Context.MODE_PRIVATE)
 
-        /** Last known gate from cache (offline lock), or null. Fail-open: no cache, no lock. */
-        fun cachedGate(): AppGate? {
+        /**
+         * Last known gate from cache (offline lock), or null. Fail-open: no cache, no lock.
+         * Parsed off the main thread; seeds [gate] when nothing fresher is known yet so a
+         * cached lock shows instantly while the fresh round is still in flight.
+         */
+        suspend fun cachedGate(): AppGate? =
+            withContext(Dispatchers.IO) {
+                readCachedGate().also { cached ->
+                    if (_gate.value == null) _gate.value = cached
+                }
+            }
+
+        /** Cache read + parse; callers must already be off the main thread. */
+        private fun readCachedGate(): AppGate? {
             val raw = gatePrefs.getString("gate_json", null) ?: return null
             val fetchedAt = gatePrefs.getLong("gate_at", 0L)
             val parsed = runCatching {
@@ -106,92 +131,171 @@ class UpdateRepository
         }
 
         /**
-         * Fetch the gate on every launch: Prime Web primary, old
-         * Prime Web fallback. Any failure is fail-open (cached lock
-         * rules still apply through [cachedGate]).
+         * Fetch the gate fresh: one parallel round over Prime Web primary, old Prime Web
+         * fallback and the GitHub mirror, highest-priority answer wins. Any failure is
+         * fail-open (cached lock rules still apply through [cachedGate]).
          */
-        suspend fun fetchGate(): AppGate? {
-            if (_gate.value == null) _gate.value = cachedGate()
-            val raw = runCatching { get(PRIME_WEB_CONFIG) }.getOrNull()
-                ?: runCatching { get(PRIME_WEB_FALLBACK) }.getOrNull()
-                ?: return _gate.value ?: cachedGate().also { _gate.value = it }
-            val parsed = runCatching {
-                parsePrimeUpdateConfig(raw).gateState(
-                    APP_ID, BuildConfig.APPLICATION_ID,
-                    BuildConfig.VERSION_CODE, System.currentTimeMillis(),
-                )
-            }.getOrNull() ?: return _gate.value ?: cachedGate().also { _gate.value = it }
-            gatePrefs.edit().putString("gate_json", raw)
+        suspend fun fetchGate(): AppGate? = mutex.withLock { fetchRoundLocked().gate }
+
+        /**
+         * The launch check: one fetch round for gate + release together. While the gate is
+         * locked the release is not announced (and not marked announced), exactly as before;
+         * it is still derived from the same round at no extra network cost.
+         */
+        suspend fun checkForLaunch(): LaunchCheck =
+            mutex.withLock {
+                val round = fetchRoundLocked()
+                if (round.gate?.locked == true) {
+                    LaunchCheck(round.gate, null)
+                } else {
+                    LaunchCheck(
+                        round.gate,
+                        announceLocked(UpdateAnnouncement.LAUNCH_PAGE, round.gate, round.release),
+                    )
+                }
+            }
+
+        /** Asks now. No source reachable returns null, so the user sees the up-to-date wording. */
+        suspend fun fetch(): AppRelease? = mutex.withLock { fetchRoundLocked().release }
+
+        /**
+         * For the automatic checks: fetches on every call, so every app entry checks
+         * for an update with no cooldown. Returns a release only if [announcement]
+         * has not shown this version before and the user has not skipped it
+         * (a forced update always shows).
+         */
+        suspend fun releaseToAnnounce(
+            announcement: UpdateAnnouncement,
+        ): AppRelease? =
+            mutex.withLock {
+                val round = fetchRoundLocked()
+                announceLocked(announcement, round.gate, round.release)
+            }
+
+        suspend fun skip(version: String) = dataManager.setSkippedUpdateVersion(version)
+
+        /** Announce-once + skip + force rules, shared by every automatic surface. Mutex held. */
+        private suspend fun announceLocked(
+            announcement: UpdateAnnouncement,
+            gateNow: AppGate?,
+            release: AppRelease?,
+        ): AppRelease? {
+            val mandatory = gateNow?.forceUpdate == true && gateNow.updateAvailable
+            if (release == null) return null
+            val announced =
+                when (announcement) {
+                    UpdateAnnouncement.LAUNCH_PAGE -> dataManager.promptedUpdateVersion.first()
+                    UpdateAnnouncement.NOTIFICATION -> dataManager.notifiedUpdateVersion.first()
+                }
+            if (!mandatory && !release.force &&
+                !UpdateSchedule.mayAnnounce(release.version, dataManager.skippedUpdateVersion.first(), announced)
+            ) {
+                return null
+            }
+            when (announcement) {
+                UpdateAnnouncement.LAUNCH_PAGE -> dataManager.setPromptedUpdateVersion(release.version)
+                UpdateAnnouncement.NOTIFICATION -> dataManager.setNotifiedUpdateVersion(release.version)
+            }
+            return release
+        }
+
+        private class Round(
+            val gate: AppGate?,
+            val release: AppRelease?,
+        )
+
+        /**
+         * The single fetch round. Mutex held by the caller, so overlapping checks collapse
+         * into serialized rounds instead of duplicate parallel pipelines. Everything here —
+         * network, JSON parse, prefs — runs on IO.
+         */
+        private suspend fun fetchRoundLocked(): Round =
+            withContext(Dispatchers.IO) {
+                if (_gate.value == null) _gate.value = readCachedGate()
+
+                // All sources, one bounded parallel round (AGENTS perf rule 10). Priority
+                // order is preserved in the list: Prime Web, old Prime Web, GitHub mirror.
+                // The nightly release rides the same round; the stable GitHub release stays
+                // a last resort below so it is not hit on every entry.
+                val (raws, nightlyRelease) =
+                    coroutineScope {
+                        val configJobs =
+                            listOf(PRIME_WEB_CONFIG, PRIME_WEB_FALLBACK, GITHUB_CONFIG)
+                                .map { url -> async { runCatching { get(url) }.getOrNull() } }
+                        val nightlyJob =
+                            if (isNightly && !UPDATES_DISABLED) {
+                                async { fetchGitHubRelease(NIGHTLY_RELEASE_API) }
+                            } else {
+                                null
+                            }
+                        configJobs.awaitAll() to nightlyJob?.await()
+                    }
+
+                // Each answering source is parsed once and reused for gate + release.
+                val configs =
+                    raws.map { raw ->
+                        raw?.let { runCatching { parsePrimeUpdateConfig(it) }.getOrNull() }
+                    }
+
+                val gate = gateFromRound(raws, configs)
+                val release = releaseFromRound(configs, nightlyRelease)
+                if (!UPDATES_DISABLED) {
+                    dataManager.setLastUpdateCheck(System.currentTimeMillis())
+                    _latest.value = release
+                }
+                Round(gate, release)
+            }
+
+        /**
+         * Gate from the highest-priority source that answered (a forceUpdate published only
+         * to GitHub still reaches the gate through the mirror). No answer, or an unparseable
+         * answer, is fail-open onto the last known gate. IO thread only.
+         */
+        private fun gateFromRound(
+            raws: List<String?>,
+            configs: List<PrimeUpdateConfig?>,
+        ): AppGate? {
+            val index = raws.indexOfFirst { it != null }
+            if (index < 0) return _gate.value ?: readCachedGate().also { _gate.value = it }
+            val parsed =
+                configs[index]?.let { config ->
+                    runCatching {
+                        config.gateState(
+                            APP_ID, BuildConfig.APPLICATION_ID,
+                            BuildConfig.VERSION_CODE, System.currentTimeMillis(),
+                        )
+                    }.getOrNull()
+                } ?: return _gate.value ?: readCachedGate().also { _gate.value = it }
+            gatePrefs.edit().putString("gate_json", raws[index])
                 .putLong("gate_at", System.currentTimeMillis()).apply()
             _gate.value = parsed
             return parsed
         }
 
-        /** Asks GitHub now. Throws when the request fails, so a check the user started can say so. */
-        suspend fun fetch(): AppRelease? = mutex.withLock { fetchLocked() }
-
         /**
-         * For the automatic checks: fetches only once the cooldown has passed, and returns a release
-         * only if [announcement] has not shown this version before and the user has not skipped it.
+         * Release from the same round: highest versionCode among all config sources wins,
+         * so a stale Prime Web entry must not hide a newer GitHub one; GitHub releases last.
+         * No source reachable returns null, so the user sees the up-to-date wording instead
+         * of a false failure (App Update System plan, section 4). IO thread only.
          */
-        suspend fun releaseToAnnounce(
-            announcement: UpdateAnnouncement,
-            nowMs: Long = System.currentTimeMillis(),
-        ): AppRelease? =
-            mutex.withLock {
-                val gateNow = fetchGate()
-                val mandatory = gateNow?.forceUpdate == true && gateNow.updateAvailable
-                if (!mandatory &&
-                    !UpdateSchedule.isDue(dataManager.lastUpdateCheck.first(), nowMs)
-                ) {
-                    return@withLock null
-                }
-                val release = runCatching { fetchLocked() }.getOrNull() ?: return@withLock null
-                val announced =
-                    when (announcement) {
-                        UpdateAnnouncement.LAUNCH_PAGE -> dataManager.promptedUpdateVersion.first()
-                        UpdateAnnouncement.NOTIFICATION -> dataManager.notifiedUpdateVersion.first()
-                    }
-                if (!mandatory && !release.force &&
-                    !UpdateSchedule.mayAnnounce(release.version, dataManager.skippedUpdateVersion.first(), announced)
-                ) {
-                    return@withLock null
-                }
-                when (announcement) {
-                    UpdateAnnouncement.LAUNCH_PAGE -> dataManager.setPromptedUpdateVersion(release.version)
-                    UpdateAnnouncement.NOTIFICATION -> dataManager.setNotifiedUpdateVersion(release.version)
-                }
-                release
-            }
-
-        suspend fun skip(version: String) = dataManager.setSkippedUpdateVersion(version)
-
-        private suspend fun fetchLocked(): AppRelease? {
+        private suspend fun releaseFromRound(
+            configs: List<PrimeUpdateConfig?>,
+            nightlyRelease: GitHubRelease?,
+        ): AppRelease? {
             if (UPDATES_DISABLED) return null
-            // Dual source: Prime Web first, GitHub mirror second, GitHub releases last.
-            // No source reachable returns null, so the user sees the up-to-date wording
-            // instead of a false failure (App Update System plan, section 4).
-            val release =
-                if (isNightly) {
-                    fetchGitHubRelease(NIGHTLY_RELEASE_API)
-                        ?.toNightlyReleaseIfNewer(BuildConfig.NIGHTLY_RUN)
-                } else {
-                    fetchConfig(PRIME_WEB_CONFIG)
-                        ?: fetchConfig(PRIME_WEB_FALLBACK)
-                        ?: fetchConfig(GITHUB_CONFIG)
-                        ?: fetchGitHubRelease(STABLE_RELEASE_API)
-                            ?.toAppReleaseIfNewer(BuildConfig.VERSION_NAME, Build.SUPPORTED_ABIS.toList())
-                }
-            dataManager.setLastUpdateCheck(System.currentTimeMillis())
-            _latest.value = release
-            return release
+            return if (isNightly) {
+                nightlyRelease?.toNightlyReleaseIfNewer(BuildConfig.NIGHTLY_RUN)
+            } else {
+                configs.filterNotNull()
+                    .mapNotNull { config ->
+                        runCatching {
+                            config.toAppReleaseIfNewer(APP_ID, BuildConfig.APPLICATION_ID, BuildConfig.VERSION_CODE)
+                        }.getOrNull()
+                    }.maxByOrNull { it.versionCode }
+                    ?: fetchGitHubRelease(STABLE_RELEASE_API)
+                        ?.toAppReleaseIfNewer(BuildConfig.VERSION_NAME, Build.SUPPORTED_ABIS.toList())
+            }
         }
-
-        private suspend fun fetchConfig(url: String): AppRelease? =
-            runCatching {
-                parsePrimeUpdateConfig(get(url))
-                    .toAppReleaseIfNewer(APP_ID, BuildConfig.APPLICATION_ID, BuildConfig.VERSION_CODE)
-            }.getOrNull()
 
         private suspend fun fetchGitHubRelease(url: String) =
             runCatching { parseGitHubRelease(get(url)) }.getOrNull()

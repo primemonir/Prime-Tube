@@ -29,6 +29,7 @@ import io.github.aedev.flow.utils.distinctBestImageUrls
 import io.github.aedev.flow.utils.newPipeLocalization
 import io.github.aedev.flow.utils.parseToTimestamp
 import io.github.aedev.flow.utils.relativedate.RelativeUploadDateParser
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -38,6 +39,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.supervisorScope
+import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -52,6 +54,7 @@ import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import org.schabi.newpipe.extractor.stream.StreamType
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -105,22 +108,76 @@ class YouTubeRepository
             val avatarUrl: String,
         )
 
+        // Channel-metadata enrichment is asked for per visible card, so its bound must be global
+        // to this singleton: a semaphore created inside one call bounded nothing when every card
+        // made its own limit=1 call, and a fast scroll queued dozens of channel fetches at once.
+        // The three permits are distinct and always taken in this order (metadata, then channel
+        // info / avatar inside it), never the reverse, so they cannot deadlock each other.
+        private val channelMetadataSemaphore = Semaphore(CHANNEL_METADATA_CONCURRENCY)
+        private val channelInfoSemaphore = Semaphore(CHANNEL_METADATA_CONCURRENCY)
+        private val channelAvatarSemaphore = Semaphore(CHANNEL_METADATA_CONCURRENCY)
+
+        // Failures are remembered for a while, keyed by what was asked for. Without this a card
+        // whose channel could not be resolved re-asked on every scroll back into view, repeating
+        // the whole multi-request fallback chain each time. Only completed failures are recorded
+        // (never a cancellation or a queue wait), so a transient offline spell retries after TTL.
+        private val channelMetadataFailures = ConcurrentHashMap<String, Long>()
+        private val channelInfoFailures = ConcurrentHashMap<String, Long>()
+        private val channelAvatarFailures = ConcurrentHashMap<String, Long>()
+
+        private fun isFailureRemembered(
+            failures: ConcurrentHashMap<String, Long>,
+            key: String,
+        ): Boolean {
+            val expiry = failures[key] ?: return false
+            if (expiry > System.currentTimeMillis()) return true
+            failures.remove(key, expiry)
+            return false
+        }
+
+        private fun rememberFailure(
+            failures: ConcurrentHashMap<String, Long>,
+            key: String,
+        ) {
+            if (failures.size >= CHANNEL_FAILURE_CACHE_MAX_ENTRIES) {
+                val now = System.currentTimeMillis()
+                failures.entries.removeIf { it.value <= now }
+                if (failures.size >= CHANNEL_FAILURE_CACHE_MAX_ENTRIES) failures.clear()
+            }
+            failures[key] = System.currentTimeMillis() + CHANNEL_FAILURE_TTL_MS
+        }
+
         /** A channel's avatar from a UC id, an @handle or a channel URL, read from its InnerTube header; "" on failure. */
         suspend fun fetchChannelAvatarById(channelId: String): String =
             withContext(Dispatchers.IO) {
                 val reference = channelId.trim()
                 if (reference.isBlank()) return@withContext ""
                 channelAvatarCache[reference]?.let { return@withContext it }
-                val browseId = channelBrowseId(reference) ?: return@withContext ""
-                val url =
-                    YouTube
-                        .channelLanding(browseId)
-                        .getOrNull()
-                        ?.header
-                        ?.avatarUrl
-                        .orEmpty()
-                if (url.isNotEmpty()) channelAvatarCache.put(reference, url)
-                url
+                if (isFailureRemembered(channelAvatarFailures, reference)) return@withContext ""
+                channelAvatarSemaphore.withPermit {
+                    // Another caller may have resolved (or failed) it while this one queued.
+                    channelAvatarCache[reference]?.let { return@withPermit it }
+                    if (isFailureRemembered(channelAvatarFailures, reference)) return@withPermit ""
+                    val browseId = channelBrowseId(reference)
+                    val url =
+                        if (browseId == null) {
+                            ""
+                        } else {
+                            YouTube
+                                .channelLanding(browseId)
+                                .getOrNull()
+                                ?.header
+                                ?.avatarUrl
+                                .orEmpty()
+                        }
+                    if (url.isNotEmpty()) {
+                        channelAvatarCache.put(reference, url)
+                        channelAvatarFailures.remove(reference)
+                    } else {
+                        rememberFailure(channelAvatarFailures, reference)
+                    }
+                    url
+                }
             }
 
         // A handle is not a browse id (InnerTube answers 400), so it is resolved to its UC id first.
@@ -185,21 +242,27 @@ class YouTubeRepository
                 val candidates =
                     videos
                         .filter { video -> video.id.isNotBlank() && video.needsChannelMetadata() }
+                        .distinctBy { it.id }
+                        .filterNot { isFailureRemembered(channelMetadataFailures, it.id) }
                         .take(limit)
                 if (candidates.isEmpty()) return@supervisorScope videos
 
-                val semaphore = kotlinx.coroutines.sync.Semaphore(4)
                 val metadataByVideoId =
                     candidates
                         .map { video ->
                             async(Dispatchers.IO) {
-                                semaphore.withPermit {
+                                channelMetadataSemaphore.withPermit {
                                     val metadata = resolveVideoChannelMetadata(video)
                                     if (metadata != null &&
                                         metadata.channelId.isNotBlank() &&
                                         metadata.avatarUrl.isNotBlank()
                                     ) {
                                         videoChannelMetadataCache.put(video.id, metadata)
+                                        channelMetadataFailures.remove(video.id)
+                                    } else {
+                                        // Completed but unresolved: do not repeat the whole
+                                        // fallback chain on the next scroll into view.
+                                        rememberFailure(channelMetadataFailures, video.id)
                                     }
                                     video.id to metadata
                                 }
@@ -510,20 +573,29 @@ class YouTubeRepository
          */
         suspend fun getChannelInfo(channelIdOrUrl: String): org.schabi.newpipe.extractor.channel.ChannelInfo? =
             withContext(Dispatchers.IO) {
-                try {
-                    val value = channelIdOrUrl.trim()
-                    val channelUrl =
-                        when {
-                            value.startsWith("http") -> value
-                            value.startsWith("UC") -> "https://www.youtube.com/channel/$value"
-                            value.startsWith("@") -> "https://www.youtube.com/$value"
-                            else -> "https://www.youtube.com/@$value"
-                        }
-                    org.schabi.newpipe.extractor.channel.ChannelInfo
-                        .getInfo(service, channelUrl)
-                } catch (e: Exception) {
-                    Log.w(TAG, "${e::class.simpleName}: ${e.message}")
-                    null
+                val value = channelIdOrUrl.trim()
+                val channelUrl =
+                    when {
+                        value.startsWith("http") -> value
+                        value.startsWith("UC") -> "https://www.youtube.com/channel/$value"
+                        value.startsWith("@") -> "https://www.youtube.com/$value"
+                        else -> "https://www.youtube.com/@$value"
+                    }
+                if (isFailureRemembered(channelInfoFailures, channelUrl)) return@withContext null
+                channelInfoSemaphore.withPermit {
+                    if (isFailureRemembered(channelInfoFailures, channelUrl)) return@withPermit null
+                    try {
+                        org.schabi.newpipe.extractor.channel.ChannelInfo
+                            .getInfo(service, channelUrl)
+                            .also { channelInfoFailures.remove(channelUrl) }
+                    } catch (cancellation: CancellationException) {
+                        // A caller's timeout must stay a timeout, not turn into a remembered failure.
+                        throw cancellation
+                    } catch (e: Exception) {
+                        Log.w(TAG, "${e::class.simpleName}: ${e.message}")
+                        rememberFailure(channelInfoFailures, channelUrl)
+                        null
+                    }
                 }
             }
 
@@ -1127,6 +1199,9 @@ class YouTubeRepository
 
         companion object {
             private const val TAG = "YouTubeRepository"
+            private const val CHANNEL_METADATA_CONCURRENCY = 4
+            private const val CHANNEL_FAILURE_TTL_MS = 10 * 60 * 1_000L
+            private const val CHANNEL_FAILURE_CACHE_MAX_ENTRIES = 600
             private const val COMMENT_AVATAR_FETCH_CONCURRENCY = 4
             private const val COMMENT_AVATAR_FETCH_TIMEOUT_MS = 6_000L
             private const val WATCH_NEXT_CACHE_SIZE = 3

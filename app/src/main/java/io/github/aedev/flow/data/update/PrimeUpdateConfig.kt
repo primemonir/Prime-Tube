@@ -189,5 +189,6 @@ internal fun PrimeUpdateConfig.toAppReleaseIfNewer(
             fallbackUrl = fallback,
         ),
         force = force,
+        versionCode = entry.latestVersionCode,
     )
 }

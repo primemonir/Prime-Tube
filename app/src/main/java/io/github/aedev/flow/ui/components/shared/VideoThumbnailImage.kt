@@ -91,6 +91,10 @@ private fun SafeAsyncImage(
     onModelLoaded: ((Any) -> Unit)? = null,
 ) {
     var index by remember(models) { mutableStateOf(0) }
+    // The tier that just failed, remembered as missing only once a fallback actually loads:
+    // that proves the network works and the tier itself is absent, so an offline spell never
+    // poisons a video into its lower tier.
+    var failedTierModel by remember(models) { mutableStateOf<String?>(null) }
     val currentModel = models.getOrNull(index)
 
     when {
@@ -123,16 +127,17 @@ private fun SafeAsyncImage(
                 contentDescription = contentDescription,
                 modifier = modifier,
                 contentScale = contentScale,
-                onSuccess =
-                    if (onImageKey == null && onModelLoaded == null) {
-                        null
-                    } else {
-                        { state ->
-                            onImageKey?.invoke(state.result.memoryCacheKey)
-                            onModelLoaded?.invoke(currentModel)
-                        }
-                    },
+                onSuccess = { state ->
+                    // A missing tier (no hq720 for this video) would otherwise be re-requested on
+                    // every scroll back into view; now the fallback loaded, remember it as missing
+                    // so the next composition starts at the fallback directly.
+                    failedTierModel?.let(ThumbnailUrlResolver::rememberThumbnailTierFailure)
+                    failedTierModel = null
+                    onImageKey?.invoke(state.result.memoryCacheKey)
+                    onModelLoaded?.invoke(currentModel)
+                },
                 onError = {
+                    failedTierModel = currentModel as? String
                     index = if (index < models.lastIndex) index + 1 else models.size
                 },
             )

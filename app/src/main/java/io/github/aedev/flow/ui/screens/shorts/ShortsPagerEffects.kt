@@ -21,6 +21,14 @@ private const val TAG = "ShortsPagerEffects"
 private const val SHOWN_DWELL_MS = 1_000L
 
 /**
+ * Neighbours wait this long after the pager settles before resolving/preparing. Swiping through
+ * reels re-keys the neighbour effect on every settle, which cancels the wait, so a fast swipe
+ * never spends PoToken resolves, decoder setup or bandwidth on reels nobody stopped on. The
+ * settled reel itself is prepared immediately by its own effect and is never delayed.
+ */
+private const val NEIGHBOUR_PREPARE_DELAY_MS = 800L
+
+/**
  * Prepares the settled reel and its neighbours whenever the pager rests, and re-resolves them when
  * the quality preference changes underneath a running reel.
  */
@@ -69,6 +77,14 @@ internal fun ShortsPagerPlaybackEffects(
         val currentId = settledShortId ?: return@LaunchedEffect
         val settled = settledPage
         val playerPool = ShortsPlayerPool.getInstance()
+        delay(NEIGHBOUR_PREPARE_DELAY_MS)
+        // A drag still in progress (held, or swiping on without settling yet) means the user has
+        // not stopped here: wait for the pager to rest, and drop this round entirely if it came
+        // to rest somewhere else — that page's own effect owns its neighbours.
+        if (pagerState.isScrollInProgress) {
+            snapshotFlow { pagerState.isScrollInProgress }.first { !it }
+            if (pagerState.settledPage != settled) return@LaunchedEffect
+        }
         // Each resolve mints a BotGuard PoToken, and those serialise on one process-wide WebView, so
         // the neighbours wait for the short the user is looking at rather than queue ahead of it.
         snapshotFlow { preparedShortId.value }.first { it == currentId }

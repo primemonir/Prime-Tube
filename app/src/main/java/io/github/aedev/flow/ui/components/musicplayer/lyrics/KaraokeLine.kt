@@ -52,6 +52,9 @@ private const val GLOW_LEVELS = 64
 private const val GLOW_PEAK_ALPHA = 0.5f
 private val GlowRadius = 10.dp
 
+/** The word fill redraws at ~30 fps: smooth to the eye, half the canvas work of a 60 Hz loop. */
+private const val FRAME_INTERVAL_MS = 33L
+
 /** One visual row of the line, laid out alone so a cell can be drawn without its neighbours' ink. */
 internal class KaraokeRow(
     val layout: TextLayoutResult,
@@ -301,15 +304,21 @@ internal fun KaraokeLine(
             return@LaunchedEffect
         }
         val clock = LyricsFillClock()
+        var lastDrawnFrameMs = Long.MIN_VALUE
         while (coroutineContext.isActive) {
             withFrameMillis { frameMs ->
-                val position =
-                    clock.next(
-                        playerPositionMs = EnhancedMusicPlayerManager.getCurrentPosition(),
-                        frameTimeMs = frameMs,
-                        speed = EnhancedMusicPlayerManager.playbackSpeed.value,
-                    )
-                smoothPosition.longValue = position + latestOffset
+                // Skipping the state write skips the canvas redraw; the fill clock takes the
+                // longer step in stride, so the fill still tracks the player exactly.
+                if (lastDrawnFrameMs == Long.MIN_VALUE || frameMs - lastDrawnFrameMs >= FRAME_INTERVAL_MS) {
+                    lastDrawnFrameMs = frameMs
+                    val position =
+                        clock.next(
+                            playerPositionMs = EnhancedMusicPlayerManager.getCurrentPosition(),
+                            frameTimeMs = frameMs,
+                            speed = EnhancedMusicPlayerManager.playbackSpeed.value,
+                        )
+                    smoothPosition.longValue = position + latestOffset
+                }
             }
         }
     }

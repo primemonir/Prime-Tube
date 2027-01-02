@@ -150,12 +150,16 @@ internal fun PlayerTrackHeader(
     }
 }
 
-/** Keeps looping so a long name can be read in full. The caller stops it whenever nobody can see it. */
+/**
+ * Two passes so a long name can be read in full, then it rests: an endless marquee kept the
+ * frame clock (and the GPU) busy for the whole listening session. The caller also stops it
+ * whenever nobody can see it.
+ */
 @Composable
 private fun Modifier.trackTextMarquee(enabled: Boolean): Modifier =
     if (enabled && LocalMarqueeEnabled.current) {
         basicMarquee(
-            iterations = Int.MAX_VALUE,
+            iterations = 2,
             repeatDelayMillis = 10_000,
             initialDelayMillis = 3000,
             velocity = 30.dp,

@@ -89,10 +89,10 @@ internal fun InlineLyricsPanel(
     // User-tuned lyric timing nudge. Applied INSIDE the sync loops (which track the raw
     // player position for smoothness), so adjustments take effect live mid-line.
     syncOffsetMs: Long = 0L,
-    // False while the host keeps the panel composed but hidden: the 80 ms sync loop and the
+    // False while the host keeps the panel composed but hidden: the 160 ms sync loop and the
     // per-frame karaoke interpolation stop, everything else stays warm for an instant reopen.
     active: Boolean = true,
-    // Paused, the sync loop waits for a seek or an offset change instead of ticking every 80 ms.
+    // Paused, the sync loop waits for a seek or an offset change instead of ticking every 160 ms.
     isPlaying: Boolean = true,
     // What the lyrics are drawn over: accents are lifted to read against it, and a duet's second
     // singer takes its hue. Null keeps the accent as given.
@@ -103,7 +103,7 @@ internal fun InlineLyricsPanel(
 ) {
     val density = LocalDensity.current
     val scope = rememberCoroutineScope()
-    // A provider, not a value: the panel drives itself from the 80 ms interpolation loop below and
+    // A provider, not a value: the panel drives itself from the 160 ms interpolation loop below and
     // only needs the hosted position as a seed, so it must not recompose on every tick.
     val latestPositionProvider by rememberUpdatedState(positionProvider)
     val expressiveAccent =
@@ -172,7 +172,7 @@ internal fun InlineLyricsPanel(
         state.startTracking(lastPlayerPos)
 
         while (isActive) {
-            delay(80)
+            delay(160)
             val now = System.currentTimeMillis()
             val managerPosition = EnhancedMusicPlayerManager.getCurrentPosition()
             if (managerPosition != lastPlayerPos) {

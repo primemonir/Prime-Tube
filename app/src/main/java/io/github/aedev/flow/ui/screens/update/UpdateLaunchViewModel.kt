@@ -22,6 +22,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -30,15 +31,18 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.github.aedev.flow.BuildConfig
 import io.github.aedev.flow.data.update.AppGate
-import io.github.aedev.flow.data.update.UpdateAnnouncement
 import io.github.aedev.flow.data.update.UpdateRepository
 import io.github.aedev.flow.ui.startup.LaunchPrompts
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -52,7 +56,11 @@ import javax.inject.Inject
 
 private const val LOCK_RECHECK_MS = 60_000L
 
-/** Runs the launch gate + update check once per activity. */
+/**
+ * Runs the launch gate + update check on every app entry (every
+ * ON_START, boss order 2027-01-02: no cooldown). Calls that arrive
+ * while a check is already running collapse into that one check.
+ */
 @HiltViewModel
 class UpdateLaunchViewModel
     @Inject
@@ -60,32 +68,30 @@ class UpdateLaunchViewModel
         private val updates: UpdateRepository,
         private val prompts: LaunchPrompts,
     ) : ViewModel() {
-        private var checked = false
+        private var checkJob: Job? = null
         private val _openUpdate = MutableStateFlow(false)
         val openUpdate: StateFlow<Boolean> = _openUpdate.asStateFlow()
         val gate: StateFlow<AppGate?> = updates.gate
 
         fun check() {
-            if (checked) return
-            checked = true
+            if (checkJob?.isActive == true) return
             if (BuildConfig.DEBUG || !BuildConfig.UPDATER_ENABLED) {
                 prompts.updateCheckFinished(shownUpdate = false)
                 return
             }
-            viewModelScope.launch {
-                // Cached lock first (offline-safe), then fresh gate.
-                updates.cachedGate()?.let { cached ->
-                    if (cached.locked) updates.fetchGate()
-                }
-                val gateNow = updates.fetchGate()
-                if (gateNow?.locked == true) {
+            checkJob = viewModelScope.launch {
+                // Cached lock first (offline-safe, parsed off the main thread and seeded
+                // into the gate flow), then ONE fresh fetch round for gate + release.
+                // Still runs on every app entry with no cooldown (boss order).
+                updates.cachedGate()
+                val result = updates.checkForLaunch()
+                if (result.gate?.locked == true) {
                     prompts.updateCheckFinished(shownUpdate = false)
                     recheckWhileLocked()
                     return@launch
                 }
-                val release = updates.releaseToAnnounce(UpdateAnnouncement.LAUNCH_PAGE)
-                prompts.updateCheckFinished(shownUpdate = release != null)
-                if (release != null) _openUpdate.value = true
+                prompts.updateCheckFinished(shownUpdate = result.release != null)
+                if (result.release != null) _openUpdate.value = true
             }
         }
 
@@ -95,10 +101,11 @@ class UpdateLaunchViewModel
                 val until = updates.gate.value?.lockUntilMs ?: 0L
                 val toUntil = until - System.currentTimeMillis() + 1_000L
                 delay(if (until > 0L && toUntil in 1..LOCK_RECHECK_MS) toUntil else LOCK_RECHECK_MS)
-                val gateNow = updates.fetchGate()
-                if (gateNow?.locked != true) {
-                    val release = updates.releaseToAnnounce(UpdateAnnouncement.LAUNCH_PAGE)
-                    if (release != null) _openUpdate.value = true
+                // Same single round: gate recheck and, once unlocked, the announce-once
+                // release come from the one fetch (no second fetchGate/release fetch).
+                val result = updates.checkForLaunch()
+                if (result.gate?.locked != true && result.release != null) {
+                    _openUpdate.value = true
                 }
             }
         }
@@ -132,6 +139,14 @@ fun UpdateLaunchEffect(
     val viewModel: UpdateLaunchViewModel = hiltViewModel(activity)
     val openUpdate by viewModel.openUpdate.collectAsStateWithLifecycle()
     val gate by viewModel.gate.collectAsStateWithLifecycle()
+    // Every entry into the app checks for an update: ON_START covers
+    // cold start and returning from the background; the LaunchedEffect
+    // covers onboarding finishing while already started. The
+    // ViewModel collapses overlapping calls into one check.
+    val onboardingDone = rememberUpdatedState(needsOnboarding == false)
+    LifecycleEventEffect(Lifecycle.Event.ON_START, LocalLifecycleOwner.current) {
+        if (onboardingDone.value) viewModel.check()
+    }
     LaunchedEffect(needsOnboarding) { if (needsOnboarding == false) viewModel.check() }
     LaunchedEffect(openUpdate) {
         if (openUpdate) {

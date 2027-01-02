@@ -149,8 +149,16 @@ class FlowApplication :
         super.onCreate()
         appContext = applicationContext
         io.github.aedev.flow.innertube.YouTubeAuth.init(this)
-        io.github.aedev.flow.adminbridge.PrimeTubeFirebase.initialize(this)
-        io.github.aedev.flow.adminbridge.PrimeTubeFirebase.refreshMaintenanceAdminClaim(this)
+        // Admin bridge init + claim refresh block on Firebase/Tasks.await, so they run on IO
+        // in parallel with the rest of onCreate instead of stalling the main thread. Until the
+        // refresh lands, the maintenance gate reads the last-known claim from prefs
+        // (RemoteConfigRuntimeSnapshot), and the prefs listener applies the fresh value live.
+        // Refresh is skipped entirely when the bridge is not configured for this build.
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            if (io.github.aedev.flow.adminbridge.PrimeTubeFirebase.initialize(this@FlowApplication)) {
+                io.github.aedev.flow.adminbridge.PrimeTubeFirebase.refreshMaintenanceAdminClaim(this@FlowApplication)
+            }
+        }
         linkedForeground.install()
         breakReminderTimer.install()
         YouTube.requestSigner = requestSigner.orElse(null)

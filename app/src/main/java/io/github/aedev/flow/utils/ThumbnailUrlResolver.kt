@@ -2,8 +2,48 @@ package io.github.aedev.flow.utils
 
 import io.github.aedev.flow.data.local.ThumbnailQuality
 import io.github.aedev.flow.data.localmedia.LocalMediaIds
+import java.util.concurrent.ConcurrentHashMap
 
 object ThumbnailUrlResolver {
+    // Tiers YouTube never generated for a video (e.g. no hq720) answer 404, and Coil does not
+    // cache errors, so without this every scroll back into view re-requested the missing tier
+    // before falling back. Remembered per video+tier for a while (a fresh upload can gain the
+    // tier once processing finishes), in memory only and bounded. hqdefault is never remembered:
+    // every video has it, so its failure means the network, not the tier.
+    private const val FAILED_TIER_TTL_MS = 30 * 60 * 1_000L
+    private const val FAILED_TIER_MAX_ENTRIES = 1_000
+    private val failedThumbnailTiers = ConcurrentHashMap<String, Long>()
+
+    /** Records that [url]'s tier does not exist for its video, so candidates skip it for a while. */
+    fun rememberThumbnailTierFailure(url: String) {
+        val match = youtubeVideoThumbnailPattern.find(url.trim()) ?: return
+        val videoId = match.groupValues.getOrNull(1)?.takeIf { it.isNotBlank() } ?: return
+        val tier =
+            url
+                .substringAfterLast('/')
+                .substringBefore('?')
+                .substringBefore('#')
+                .substringBeforeLast('.')
+                .lowercase()
+        if (tier.isBlank() || tier == "hqdefault") return
+        if (failedThumbnailTiers.size >= FAILED_TIER_MAX_ENTRIES) {
+            val now = System.currentTimeMillis()
+            failedThumbnailTiers.entries.removeIf { it.value <= now }
+            if (failedThumbnailTiers.size >= FAILED_TIER_MAX_ENTRIES) failedThumbnailTiers.clear()
+        }
+        failedThumbnailTiers["$videoId/$tier"] = System.currentTimeMillis() + FAILED_TIER_TTL_MS
+    }
+
+    private fun isThumbnailTierRememberedMissing(
+        videoId: String,
+        tier: String,
+    ): Boolean {
+        val key = "$videoId/$tier"
+        val expiry = failedThumbnailTiers[key] ?: return false
+        if (expiry > System.currentTimeMillis()) return true
+        failedThumbnailTiers.remove(key, expiry)
+        return false
+    }
     private val youtubeVideoThumbnailPattern =
         Regex("""(?:https?:)?//(?:i\d*\.ytimg\.com|img\.youtube\.com)/(?:vi|vi_webp)/([^/?#]+)/[^/?#]+""")
     private val googleCdnSizePattern = Regex("""w\d+-h\d+""")
@@ -40,7 +80,11 @@ object ThumbnailUrlResolver {
     ): List<String> {
         val id = videoId.trim()
         if (id.isEmpty() || LocalMediaIds.isLocal(id)) return emptyList()
-        return youtubeThumbnailTiers(quality, portrait).map { tier -> "https://i.ytimg.com/vi/$id/$tier.jpg" }
+        // Quality is unchanged for unknown videos: the best tier is still tried first, and only a
+        // tier already seen to 404 for this video is skipped (hqdefault always stays).
+        return youtubeThumbnailTiers(quality, portrait)
+            .filterNot { tier -> tier != "hqdefault" && isThumbnailTierRememberedMissing(id, tier) }
+            .map { tier -> "https://i.ytimg.com/vi/$id/$tier.jpg" }
     }
 
     /**

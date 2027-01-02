@@ -61,17 +61,24 @@ object PrimeTubeFirebase {
         FirebaseAuth.getInstance(FirebaseApp.getInstance(APP_NAME)).currentUser != null
     }.getOrDefault(false)
 
-    /** UI-only maintenance bypass from Firebase custom claims; backend authorization remains authoritative. */
+    /**
+     * UI-only maintenance bypass from Firebase custom claims; backend authorization remains
+     * authoritative. Blocks on Tasks.await, so callers must be off the main thread. When the
+     * bridge was never initialized (not configured for this build, or initialize() failed),
+     * the last-known claim in prefs is left untouched for the gate to read. apply() updates
+     * the in-memory prefs (and its change listeners) immediately; the disk write is async.
+     */
     fun refreshMaintenanceAdminClaim(context: Context) {
+        if (!initialized) return
         val prefs = context.getSharedPreferences("prime_tube_remote_runtime", Context.MODE_PRIVATE)
         runCatching {
             val user = FirebaseAuth.getInstance(FirebaseApp.getInstance(APP_NAME)).currentUser
-            if (user == null) { prefs.edit().putBoolean("maintenance_admin", false).commit(); return }
+            if (user == null) { prefs.edit().putBoolean("maintenance_admin", false).apply(); return }
             val result = Tasks.await(user.getIdToken(false))
             val claims = result.claims
             val allowed = claims["admin"] == true || claims["role"] == "admin" || claims["primeTubeAdmin"] == true
-            prefs.edit().putBoolean("maintenance_admin", allowed).commit()
-        }.onFailure { prefs.edit().putBoolean("maintenance_admin", false).commit() }
+            prefs.edit().putBoolean("maintenance_admin", allowed).apply()
+        }.onFailure { prefs.edit().putBoolean("maintenance_admin", false).apply() }
     }
 
     fun firebaseApp(context: Context): FirebaseApp = FirebaseApp.getInstance(APP_NAME)

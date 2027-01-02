@@ -51,6 +51,30 @@ class ThumbnailUrlResolverTest {
     }
 
     @Test
+    fun `a tier remembered missing is skipped so scrolling back does not refetch it`() {
+        val id = "missingTier1"
+        ThumbnailUrlResolver.rememberThumbnailTierFailure("https://i.ytimg.com/vi/$id/hq720.jpg")
+
+        assertThat(ThumbnailUrlResolver.youtubeThumbnailCandidates(id))
+            .containsExactly("https://i.ytimg.com/vi/$id/hqdefault.jpg")
+        // Other videos still try the best tier first; quality is not lowered globally.
+        assertThat(ThumbnailUrlResolver.youtubeThumbnailCandidates("otherVideo1").first())
+            .isEqualTo("https://i.ytimg.com/vi/otherVideo1/hq720.jpg")
+    }
+
+    @Test
+    fun `hqdefault failure is never remembered because every video has it`() {
+        val id = "networkDown1"
+        ThumbnailUrlResolver.rememberThumbnailTierFailure("https://i.ytimg.com/vi/$id/hqdefault.jpg")
+
+        assertThat(ThumbnailUrlResolver.youtubeThumbnailCandidates(id))
+            .containsExactly(
+                "https://i.ytimg.com/vi/$id/hq720.jpg",
+                "https://i.ytimg.com/vi/$id/hqdefault.jpg",
+            ).inOrder()
+    }
+
+    @Test
     fun `card candidates are empty for a blank video id`() {
         assertThat(ThumbnailUrlResolver.youtubeThumbnailCandidates("   ")).isEmpty()
     }

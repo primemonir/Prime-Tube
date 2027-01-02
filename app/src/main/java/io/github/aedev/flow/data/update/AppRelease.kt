@@ -12,6 +12,8 @@ data class AppRelease(
     val apk: ReleaseApk?,
     /** Mandatory update (forceUpdate / below minSupported): no skip, no back. */
     val force: Boolean = false,
+    /** Config versionCode (0 for GitHub-release path); max across sources wins. */
+    val versionCode: Int = 0,
 )
 
 /** The APK this device should install: the build for its ABI, with the size and digest GitHub reports. */

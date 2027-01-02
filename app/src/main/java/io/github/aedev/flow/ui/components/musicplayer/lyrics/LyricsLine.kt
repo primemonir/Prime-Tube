@@ -28,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -63,8 +64,15 @@ import kotlin.math.sin
 /** Lines this close to the sung one draw through the karaoke canvas, so activation never re-lays out. */
 private const val KARAOKE_WINDOW = 1
 
-/** Past this distance the blur no longer changes, so far lines never re-create their effect. */
-private const val MAX_BLUR_DISTANCE = 4
+/**
+ * Only lines this close to the sung one blur at all, and the radius stops growing at
+ * [MAX_BLUR_RADIUS_STEPS]. Every blurred line is a RenderEffect pass on the GPU, and the panel
+ * keeps ~29 rows composed, so blurring all of them at up to 16 dp was the lyrics screen's main
+ * cost on low-end Mali GPUs. Near lines keep their old radius; far lines rely on their dimmer
+ * alpha and the panel's fading edge instead.
+ */
+private const val MAX_BLUR_DISTANCE = 3
+private const val MAX_BLUR_RADIUS_STEPS = 2
 private const val ACTIVE_SCALE = 1.05f
 private const val INACTIVE_SCALE = 0.92f
 
@@ -177,16 +185,24 @@ internal fun LyricsLine(
     val density = LocalDensity.current
     val motion = MaterialTheme.motionScheme
     val lineDistance = abs(index - displayedCurrentLineIndex)
-    val dofBlurRadius by animateFloatAsState(
-        targetValue =
-            if (!blurOtherLines || !isSynced || isActiveLine || item.isBackground) {
-                0f
-            } else {
-                with(density) { (lineDistance.coerceAtMost(MAX_BLUR_DISTANCE) * 4.dp.toPx()) }
-            },
-        animationSpec = if (motionEnabled) motion.slowEffectsSpec() else snap(),
-        label = "lyricsDofBlur",
-    )
+    val blurStepPx = with(density) { 4.dp.toPx() }
+    val animatedBlurRadius =
+        animateFloatAsState(
+            targetValue =
+                if (!blurOtherLines || !isSynced || isActiveLine || item.isBackground || lineDistance > MAX_BLUR_DISTANCE) {
+                    0f
+                } else {
+                    lineDistance.coerceAtMost(MAX_BLUR_RADIUS_STEPS) * blurStepPx
+                },
+            animationSpec = if (motionEnabled) motion.slowEffectsSpec() else snap(),
+            label = "lyricsDofBlur",
+        )
+    // Quantised to whole 4 dp steps: the layer below only invalidates when the bucket flips
+    // (0 / 4 / 8 dp), not on every frame of the radius animation, so a line change costs a
+    // couple of blur passes per near line instead of one per frame.
+    val dofBlurRadius by remember(blurStepPx) {
+        derivedStateOf { (animatedBlurRadius.value / blurStepPx).roundToInt() * blurStepPx }
+    }
     val depthScale by animateFloatAsState(
         targetValue = if (isActiveLine) ACTIVE_SCALE else INACTIVE_SCALE,
         animationSpec = if (motionEnabled) motion.defaultSpatialSpec() else snap(),
