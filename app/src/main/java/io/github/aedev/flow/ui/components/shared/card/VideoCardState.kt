@@ -14,6 +14,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.github.aedev.flow.data.contentfilter.aislist.AiListMatcher
+import io.github.aedev.flow.data.contentfilter.aislist.AiListRepository
 import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.data.local.ThumbnailQuality
 import io.github.aedev.flow.data.local.ViewHistory
@@ -29,6 +31,7 @@ import io.github.aedev.flow.ui.components.shared.LocalThumbnailQuality
 import io.github.aedev.flow.ui.components.shared.quickactions.QuickActionsViewModel
 import io.github.aedev.flow.ui.components.shared.quickactions.sharedQuickActionsViewModel
 import io.github.aedev.flow.ui.utils.rememberIsOnWifi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -122,6 +125,7 @@ val LocalVideoCardActions = staticCompositionLocalOf { VideoCardActions.None }
 fun ProvideVideoCardState(
     originalTitles: OriginalTitleRepository?,
     deArrow: DeArrowRepository?,
+    aiList: AiListRepository? = null,
     quickActions: QuickActionsViewModel = sharedQuickActionsViewModel(),
     content: @Composable () -> Unit,
 ) {
@@ -176,6 +180,9 @@ fun ProvideVideoCardState(
         }
     val progressEntries = progressFlow.collectAsStateWithLifecycle(emptyMap())
     val progressStore = remember(progressEntries) { VideoWatchProgressStore(progressEntries) }
+    val aiMatcherFlow = remember(aiList) { aiList?.matcher ?: MutableStateFlow(AiListMatcher.NONE) }
+    val aiMatcher = aiMatcherFlow.collectAsStateWithLifecycle()
+    val aiLookup = remember(aiMatcher) { AiListLookup(aiMatcher) }
 
     CompositionLocalProvider(
         LocalVideoCardPreferences provides preferences,
@@ -184,6 +191,7 @@ fun ProvideVideoCardState(
         LocalThumbnailQuality provides thumbnailQuality,
         LocalOriginalTitles provides originalTitles,
         LocalDeArrow provides deArrow,
+        LocalAiListMatcher provides aiLookup,
         content = content,
     )
 }

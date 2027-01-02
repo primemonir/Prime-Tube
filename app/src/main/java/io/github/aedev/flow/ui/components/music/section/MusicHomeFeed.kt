@@ -18,6 +18,7 @@ import io.github.aedev.flow.R
 import io.github.aedev.flow.data.music.model.MusicItemType
 import io.github.aedev.flow.data.music.model.MusicPlaylist
 import io.github.aedev.flow.data.music.model.MusicTrack
+import io.github.aedev.flow.data.recommendation.MusicSection
 import io.github.aedev.flow.data.recommendation.music.MusicTimeBucket
 import io.github.aedev.flow.innertube.pages.HomePage
 import io.github.aedev.flow.innertube.pages.MoodAndGenres
@@ -52,6 +53,7 @@ fun LazyListScope.musicHomeFeed(
     onLoadMore: () -> Unit,
     onChipRetry: () -> Unit,
     onChipLoadMore: () -> Unit,
+    onShelfEnd: (MusicSection) -> Unit = {},
 ) {
     val downloaded = uiState.downloadedTrackIds
 
@@ -89,6 +91,22 @@ fun LazyListScope.musicHomeFeed(
     }
 
     yourLibrary(library, onArtistClick)
+
+    uiState.accountHomeLead?.let { lead ->
+        musicAccountHomeFeed(
+            uiState,
+            lead,
+            ::shown,
+            onSongClick,
+            onAlbumClick,
+            onArtistClick,
+            onTrackMenu,
+            ::trackCollectionMenu,
+            onLoadMore,
+            onShelfEnd,
+        )
+        return
+    }
 
     if (shown(MusicHomeShelf.LISTEN_AGAIN) && uiState.listenAgain.isNotEmpty()) {
         item(key = "listen_again") {

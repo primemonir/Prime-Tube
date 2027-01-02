@@ -206,7 +206,7 @@ private fun JsonObject.toVideoComment(
 }
 
 /** The entries of a menu object that holds a `sortFilterSubMenuRenderer`. */
-private fun JsonObject.toSortOptions(): List<VideoCommentSort> =
+internal fun JsonObject.toSortOptions(): List<VideoCommentSort> =
     this["sortFilterSubMenuRenderer"]
         .objectOrNull()
         ?.get("subMenuItems")
@@ -247,3 +247,8 @@ private fun JsonElement.continuationItems(): List<JsonElement> =
                     ?: return@flatMap emptyList<JsonElement>()
             command["continuationItems"].arrayOrNull() ?: JsonArray(emptyList())
         }
+
+/** The comment or reply YouTube answers a post or an edit with; null when the answer does not carry it. */
+internal fun JsonElement.toPostedComment(ownVideoId: String?): Comment? =
+    toVideoCommentsPage(ownVideoId).comments.firstOrNull()
+        ?: toCommentRepliesPage(ownVideoId).comments.firstOrNull()

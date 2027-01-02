@@ -82,6 +82,11 @@ object CipherDeobfuscator {
      * [signature] run through the player script's own signature function, or null when the script
      * has none this build can find or the function failed.
      */
+    /** Warms the signature machinery ahead of playback. */
+    suspend fun warmUp() {
+        runCatching { ensureSignatureTimestamp() }
+    }
+
     suspend fun deobfuscateSignature(signature: String): String? =
         try {
             val webView = webViewMutex.withLock { getOrCreateWebView(forceRefresh = false) }

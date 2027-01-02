@@ -62,6 +62,26 @@ class YouTubePlaylistRepository
             completeLists[playlistId] = CachedList(page.copy(continuation = null), System.currentTimeMillis())
         }
 
+        fun trimMemory() {
+            completeLists.clear()
+        }
+
+        /** [firstPage] keeping the failure, so a caller can tell a missing playlist from a failed read. */
+        suspend fun firstPageResult(playlistId: String): Result<RemotePlaylistPage> =
+            runCatching { firstPage(playlistId) ?: throw NoSuchElementException(playlistId) }
+
+        /** [complete] continuing from an already-read [first] page. */
+        suspend fun completeFrom(
+            playlistId: String,
+            first: RemotePlaylistPage,
+        ): RemotePlaylistPage? {
+            val walk = walkPlaylistPages(first.videos, first.continuation, MAX_PAGES, { nextPage(playlistId, it) })
+            if (!walk.finished) return null
+            val complete = first.copy(videos = walk.videos, continuation = null)
+            rememberComplete(playlistId, complete)
+            return complete
+        }
+
         suspend fun firstPage(playlistId: String): RemotePlaylistPage? {
             val page =
                 fetch { if (isMix(playlistId)) YouTube.mixPlaylistPage(playlistId) else YouTube.videoPlaylistPage(playlistId) }

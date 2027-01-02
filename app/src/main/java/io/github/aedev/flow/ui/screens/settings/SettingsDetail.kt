@@ -36,6 +36,7 @@ import io.github.aedev.flow.ui.screens.settings.taste.FavouriteArtistsScreen
 import io.github.aedev.flow.ui.screens.settings.taste.HiddenContentScreen
 import io.github.aedev.flow.ui.screens.settings.taste.TasteScreen
 import io.github.aedev.flow.ui.screens.settings.topics.TopicPreferencesScreen
+import io.github.aedev.flow.ui.screens.settings.security.SecurityScreen
 import io.github.aedev.flow.ui.screens.settings.wellbeing.WellbeingScreen
 import io.github.aedev.flow.ui.screens.settings.widgets.WidgetsSettingsScreen
 import io.github.aedev.flow.ui.screens.sync.SyncScreen
@@ -189,6 +190,10 @@ internal fun SettingsDetail(
 
         SettingsDestination.NETWORK -> {
             NetworkSettingsScreen(onBack = onBack, highlight = target.highlight)
+        }
+
+        SettingsDestination.SECURITY -> {
+            SecurityScreen(onBack = onBack, highlight = target.highlight)
         }
 
         SettingsDestination.WELLBEING -> {

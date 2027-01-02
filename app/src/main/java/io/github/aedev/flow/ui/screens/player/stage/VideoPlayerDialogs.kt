@@ -10,6 +10,7 @@ import io.github.aedev.flow.R
 import io.github.aedev.flow.data.model.Comment
 import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.ui.components.shared.FlowNoteEditorDialog
+import io.github.aedev.flow.ui.components.shared.savedcomments.OpenOnSavedCommentsEffect
 import io.github.aedev.flow.ui.screens.player.dialogs.PlayerBottomSheetsContainer
 import io.github.aedev.flow.ui.screens.player.dialogs.PlayerDialogsContainer
 import io.github.aedev.flow.ui.screens.player.dialogs.SbSubmitSegmentDialog
@@ -41,6 +42,11 @@ internal fun VideoPlayerDialogs(
     val playerViewModel = session.viewModel
     val prefs = session.prefs
     val hostedInSidePanel = canUseFullscreenSidePanel || playerLayoutMode == PlayerLayoutMode.WIDE
+
+    // The Saved comments page asks for this video's comments on their Saved chip once it is on screen.
+    OpenOnSavedCommentsEffect(video.id.takeIf { prefs.commentsEnabled && screenState.isPlayerExpanded }) {
+        screenState.openSavedComments()
+    }
 
     // Dialogs
     PlayerDialogsContainer(

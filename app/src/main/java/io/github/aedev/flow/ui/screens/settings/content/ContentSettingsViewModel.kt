@@ -1,10 +1,13 @@
 package io.github.aedev.flow.ui.screens.settings.content
 
 import dagger.hilt.android.lifecycle.HiltViewModel
+import io.github.aedev.flow.data.account.AccountFeeds
+import io.github.aedev.flow.data.account.HomeSource
 import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.data.local.SharedLinkAction
 import io.github.aedev.flow.data.local.WatchedThreshold
 import io.github.aedev.flow.ui.screens.settings.SettingsViewModel
+import java.util.Optional
 import javax.inject.Inject
 
 /** What shows up in the feeds: Home, Subscriptions, Shorts, Watch later, watched filtering, notes and sharing. */
@@ -13,7 +16,17 @@ class ContentSettingsViewModel
     @Inject
     constructor(
         private val preferences: PlayerPreferences,
+        accountFeeds: Optional<AccountFeeds>,
     ) : SettingsViewModel() {
+        /** The signed-in account's feeds, when this build offers them; the source rows show only then. */
+        val accountFeeds: AccountFeeds? = accountFeeds.orElse(null)
+        val homeSource = preferences.homeSource.asState(HomeSource.FLOW)
+        val musicHomeSource = preferences.musicHomeSource.asState(HomeSource.FLOW)
+
+        fun setHomeSource(value: HomeSource) = write { preferences.setHomeSource(value) }
+
+        fun setMusicHomeSource(value: HomeSource) = write { preferences.setMusicHomeSource(value) }
+
         val homeFeed = preferences.homeFeedEnabled.asState(true)
         val refreshOnReselect = preferences.refreshHomeOnReselect.asState(true)
         val continueWatching = preferences.continueWatchingEnabled.asState(true)

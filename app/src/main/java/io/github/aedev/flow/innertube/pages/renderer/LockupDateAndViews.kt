@@ -21,7 +21,8 @@ internal fun lockupDateAndViews(
 ): LockupDateAndViews {
     val candidates = parts.filterNot { it.mentionsViewers() || it.mentionsWaiting() }
     val dated =
-        candidates.firstNotNullOfOrNull { part ->
+        // From the end: a count can read as an age too (Spanish "77 M" is 77 million views or 77 months).
+        candidates.asReversed().firstNotNullOfOrNull { part ->
             RelativeUploadDateParser.parse(part, hl, now)?.let { part to it }
         }
     // A lone unread part has nothing to be positioned against: it stays the date row, as an

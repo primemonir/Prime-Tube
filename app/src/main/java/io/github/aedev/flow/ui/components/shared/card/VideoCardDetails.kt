@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.aedev.flow.R
+import io.github.aedev.flow.data.contentfilter.aislist.AiVerdict
 import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.data.model.VideoCollaborator
 import io.github.aedev.flow.ui.components.layout.navigation.LocalMediaNavigator
@@ -86,6 +87,13 @@ internal fun MembersOnlyLabel(video: Video) {
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+/** "Suspected AI" for a channel on the AI warn list; it takes the reason slot over the feed's own reason. */
+@Composable
+internal fun rememberAiListLabel(video: Video): String? {
+    val warned = rememberAiListVerdict(video.channelId, video.channelHandle) { it.verdict(video) == AiVerdict.WARN }
+    return if (warned) stringResource(R.string.ai_list_label) else null
 }
 
 /** Why the feed shows this video, such as "From a channel you watch". */

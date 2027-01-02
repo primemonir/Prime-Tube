@@ -22,8 +22,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import io.github.aedev.flow.applock.AppLock
 import io.github.aedev.flow.data.local.AppUiModePreferences
 import io.github.aedev.flow.data.recommendation.FlowNeuroEngine
+import io.github.aedev.flow.data.contentfilter.aislist.AiListRepository
 import io.github.aedev.flow.data.repository.DeArrowRepository
 import io.github.aedev.flow.data.repository.OriginalTitleRepository
 import io.github.aedev.flow.platform.AppIconController
@@ -32,6 +34,8 @@ import io.github.aedev.flow.platform.AppUiRoot
 import io.github.aedev.flow.platform.DeviceFormFactorDetector
 import io.github.aedev.flow.ui.FlowApp
 import io.github.aedev.flow.ui.IncomingLinks
+import io.github.aedev.flow.ui.components.applock.AppLockScreen
+import io.github.aedev.flow.ui.components.profiles.AccountPrompts
 import io.github.aedev.flow.ui.components.profiles.ProfileSwitchingOverlay
 import io.github.aedev.flow.ui.components.shared.ProvideChannelGroupLabels
 import io.github.aedev.flow.ui.components.shared.ProvideDateDisplaySettings
@@ -57,8 +61,11 @@ internal fun FlowRoot(
     splashController: SplashController,
     originalTitles: OriginalTitleRepository,
     deArrow: DeArrowRepository,
+    aiList: AiListRepository? = null,
     appIconController: AppIconController,
     onUiRoot: (AppUiRoot) -> Unit,
+    accountPrompts: AccountPrompts? = null,
+    appLock: AppLock? = null,
 ) {
     // Nothing is composed until the theme is known: the splash covers the wait, and the app
     // composes once in the right theme instead of twice.
@@ -115,7 +122,7 @@ internal fun FlowRoot(
                 // Card preferences and watch progress are collected once here. Cards used to
                 // collect them individually, so a feed of ten opened ten Room observers and
                 // fifty DataStore collectors.
-                ProvideVideoCardState(originalTitles, deArrow) {
+                ProvideVideoCardState(originalTitles, deArrow, aiList) {
                     Box(
                         modifier =
                             Modifier
@@ -166,6 +173,8 @@ internal fun FlowRoot(
                                 }
                             }
                         }
+                        accountPrompts?.Content()
+                        if (appLock?.locked?.collectAsState()?.value == true) AppLockScreen(appLock)
                         ProfileSwitchingOverlay(
                             currentTone = splashTone.name,
                             onSplashTone = { name ->

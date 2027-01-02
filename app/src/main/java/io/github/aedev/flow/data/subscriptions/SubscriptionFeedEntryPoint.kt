@@ -1,11 +1,13 @@
 package io.github.aedev.flow.data.subscriptions
 
 import android.content.Context
+import android.util.Log
 import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import io.github.aedev.flow.utils.PerformanceDispatcher
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 
 /**
@@ -32,10 +34,13 @@ suspend fun refreshSubscriptionsAtStartup(context: Context) {
             .subscriptionFeedRepository()
 
     withContext(PerformanceDispatcher.networkIO) {
-        runCatching {
+        try {
             val plan = repository.planRefresh(force = false)
-            if (plan.isEmpty) return@runCatching
-            repository.refresh(plan).collect { }
+            if (!plan.isEmpty) repository.refresh(plan).collect { }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("SubsStartupRefresh", "Startup subscription refresh failed", e)
         }
     }
 }

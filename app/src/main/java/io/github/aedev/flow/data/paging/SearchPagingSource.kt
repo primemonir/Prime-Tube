@@ -178,7 +178,7 @@ internal fun List<SearchResultItem>.withoutHidden(exclusions: FeedExclusions): L
     return mapNotNull { item ->
         when (item) {
             is SearchResultItem.VideoResult -> {
-                item.takeUnless { exclusions.hides(it.video) }
+                item.takeUnless { exclusions.hides(it.video) || exclusions.hidesAsAi(it.video) }
             }
 
             is SearchResultItem.ChannelResult -> {
@@ -190,7 +190,7 @@ internal fun List<SearchResultItem>.withoutHidden(exclusions: FeedExclusions): L
             }
 
             is SearchResultItem.ShelfResult -> {
-                val videos = item.videos.filterNot { exclusions.hides(it) }
+                val videos = item.videos.filterNot { exclusions.hides(it) || exclusions.hidesAsAi(it) }
                 when {
                     videos.isNotEmpty() -> item.copy(videos = videos)
                     item.posts.isNotEmpty() -> item

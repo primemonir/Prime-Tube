@@ -1,5 +1,10 @@
 package io.github.aedev.flow.data.local
 
+import io.github.aedev.flow.applock.AppLockSettings
+import io.github.aedev.flow.applock.DEFAULT_APP_LOCK_DELAY_MINUTES
+import io.github.aedev.flow.data.account.HomeSource
+
+
 import android.content.Context
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
@@ -193,6 +198,8 @@ class PlayerPreferences(
         val HOME_FEED_COLUMNS = stringPreferencesKey("home_feed_columns")
         val HOME_FEED_ENABLED = booleanPreferencesKey("home_feed_enabled")
         val REFRESH_HOME_ON_RESELECT = booleanPreferencesKey("refresh_home_on_reselect")
+        val HOME_SOURCE = stringPreferencesKey("home_source")
+        val MUSIC_HOME_SOURCE = stringPreferencesKey("music_home_source")
         val RELATED_CARD_STYLE = stringPreferencesKey("related_card_style")
 
         // SponsorBlock per-category action keys
@@ -270,6 +277,7 @@ class PlayerPreferences(
         val MUSIC_AT_NORMAL_SPEED = booleanPreferencesKey("music_at_normal_speed")
         val MUSIC_VIDEO_SWITCH = booleanPreferencesKey("music_video_switch")
         val ANIMATED_ARTWORK = booleanPreferencesKey("animated_artwork")
+        val COMMENT_GIFS_ENABLED = booleanPreferencesKey("comment_gifs_enabled")
         val MUSIC_REPEAT_MODE = intPreferencesKey("music_repeat_mode")
         val MUSIC_RESUME_LONG_TRACKS = booleanPreferencesKey("music_resume_long_tracks")
         val MUSIC_CROSSFADE_SECONDS = intPreferencesKey("music_crossfade_seconds")
@@ -364,6 +372,14 @@ class PlayerPreferences(
         // Return YouTube Dislikes
         val RYTD_ENABLED = booleanPreferencesKey("rytd_enabled")
 
+        // AI channel/music list filter (off by default; opt-in only)
+        val AI_LIST_BLOCK_ENABLED = booleanPreferencesKey("ai_list_block_enabled")
+        val AI_LIST_WARN_ENABLED = booleanPreferencesKey("ai_list_warn_enabled")
+        val AI_MUSIC_BLOCK_ENABLED = booleanPreferencesKey("ai_music_block_enabled")
+        val AI_LIST_ALLOWED = stringPreferencesKey("ai_list_allowed")
+        val AI_LIST_REPORT_ENABLED = booleanPreferencesKey("ai_list_report_enabled")
+        val AI_LIST_REPORT_NAME = stringPreferencesKey("ai_list_report_name")
+
         // Shorts playback speed: remembered across sessions
         val SHORTS_PLAYBACK_SPEED = floatPreferencesKey("shorts_playback_speed")
 
@@ -392,6 +408,11 @@ class PlayerPreferences(
         val APP_LANGUAGE = device(stringPreferencesKey("app_language"))
         val CONTENT_LANGUAGE = device(stringPreferencesKey("content_language"))
         val MUSIC_AUDIO_OFFLOAD_ENABLED = device(booleanPreferencesKey("music_audio_offload_enabled"))
+        val APP_LOCK_ENABLED = device(booleanPreferencesKey("app_lock_enabled"))
+        val APP_LOCK_DELAY_MINUTES = device(intPreferencesKey("app_lock_delay_minutes"))
+        val APP_LOCK_HIDE_IN_RECENTS = device(booleanPreferencesKey("app_lock_hide_in_recents"))
+        val AI_LIST_SOURCE_URL = device(stringPreferencesKey("ai_list_source_url"))
+        val AI_LIST_SOURCE_KEY = device(stringPreferencesKey("ai_list_source_key"))
 
         // Buffer settings
         val MIN_BUFFER_MS = device(intPreferencesKey("min_buffer_ms"))
@@ -498,6 +519,7 @@ class PlayerPreferences(
         val PAUSE_MUSIC_WHEN_MUTED = device(booleanPreferencesKey("pause_music_when_muted"))
         val MUSIC_SIDE_SWIPES = device(booleanPreferencesKey("music_side_swipes"))
         val ANIMATED_ARTWORK_WIFI_ONLY = device(booleanPreferencesKey("animated_artwork_wifi_only"))
+        val COMMENT_GIFS_WIFI_ONLY = device(booleanPreferencesKey("comment_gifs_wifi_only"))
         val AUTO_DOWNLOAD_LIKED_MUSIC = device(booleanPreferencesKey("auto_download_liked_music"))
 
         // Custom playback speeds
@@ -538,6 +560,29 @@ class PlayerPreferences(
     }
 
     // Grid item size preference
+
+    /** The app lock, for the whole device: a profile switch must not be a way past it. */
+    val appLockSettings: Flow<AppLockSettings> =
+        context.devicePreferencesDataStore.data
+            .map { preferences ->
+                AppLockSettings(
+                    enabled = preferences[DeviceKeys.APP_LOCK_ENABLED] ?: false,
+                    delayMinutes = preferences[DeviceKeys.APP_LOCK_DELAY_MINUTES] ?: DEFAULT_APP_LOCK_DELAY_MINUTES,
+                    hideInRecents = preferences[DeviceKeys.APP_LOCK_HIDE_IN_RECENTS] ?: false,
+                )
+            }.distinctUntilChanged()
+
+    suspend fun setAppLockEnabled(enabled: Boolean) {
+        context.devicePreferencesDataStore.edit { preferences -> preferences[DeviceKeys.APP_LOCK_ENABLED] = enabled }
+    }
+
+    suspend fun setAppLockDelayMinutes(minutes: Int) {
+        context.devicePreferencesDataStore.edit { preferences -> preferences[DeviceKeys.APP_LOCK_DELAY_MINUTES] = minutes }
+    }
+
+    suspend fun setAppLockHideInRecents(hide: Boolean) {
+        context.devicePreferencesDataStore.edit { preferences -> preferences[DeviceKeys.APP_LOCK_HIDE_IN_RECENTS] = hide }
+    }
     val gridItemSize: Flow<String> =
         context.playerPreferencesDataStore.data
             .map { preferences ->
@@ -1559,6 +1604,24 @@ class PlayerPreferences(
         }
     }
 
+    /** Where Home takes its feed from: Prime Tube's own, or the signed-in account's when the viewer chose it. */
+    val homeSource: Flow<HomeSource> = homeSourceOf(Keys.HOME_SOURCE)
+
+    val musicHomeSource: Flow<HomeSource> = homeSourceOf(Keys.MUSIC_HOME_SOURCE)
+
+    private fun homeSourceOf(key: Preferences.Key<String>): Flow<HomeSource> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> HomeSource.entries.firstOrNull { it.name == preferences[key] } ?: HomeSource.FLOW }
+            .distinctUntilChanged()
+
+    suspend fun setHomeSource(source: HomeSource) {
+        context.playerPreferencesDataStore.edit { it[Keys.HOME_SOURCE] = source.name }
+    }
+
+    suspend fun setMusicHomeSource(source: HomeSource) {
+        context.playerPreferencesDataStore.edit { it[Keys.MUSIC_HOME_SOURCE] = source.name }
+    }
+
     // Home subscription rotation cursor
     val homeSubsRotationCursor: Flow<Int> =
         context.playerPreferencesDataStore.data
@@ -2018,6 +2081,85 @@ class PlayerPreferences(
     suspend fun setDeArrowRandomFrame(enabled: Boolean) {
         context.playerPreferencesDataStore.edit { preferences ->
             preferences[Keys.DEARROW_RANDOM_FRAME] = enabled
+        }
+    }
+
+    // AI channel list (off by default: nothing is fetched or scheduled until a switch is turned on)
+    val aiListBlockEnabled: Flow<Boolean> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.AI_LIST_BLOCK_ENABLED] ?: false }
+
+    suspend fun setAiListBlockEnabled(enabled: Boolean) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.AI_LIST_BLOCK_ENABLED] = enabled
+        }
+    }
+
+    val aiMusicBlockEnabled: Flow<Boolean> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.AI_MUSIC_BLOCK_ENABLED] ?: false }
+
+    suspend fun setAiMusicBlockEnabled(enabled: Boolean) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.AI_MUSIC_BLOCK_ENABLED] = enabled
+        }
+    }
+
+    val aiListWarnEnabled: Flow<Boolean> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.AI_LIST_WARN_ENABLED] ?: false }
+
+    suspend fun setAiListWarnEnabled(enabled: Boolean) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.AI_LIST_WARN_ENABLED] = enabled
+        }
+    }
+
+    /** The channels shown despite the AI list, as the JSON its repository writes. */
+    val aiListAllowed: Flow<String?> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.AI_LIST_ALLOWED] }
+
+    suspend fun updateAiListAllowed(transform: (String?) -> String) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.AI_LIST_ALLOWED] = transform(preferences[Keys.AI_LIST_ALLOWED])
+        }
+    }
+
+    /** The custom list source as entered, URL then public key; both null means the default mirror. */
+    val aiListSource: Flow<Pair<String?, String?>> =
+        context.devicePreferencesDataStore.data
+            .map { preferences -> preferences[DeviceKeys.AI_LIST_SOURCE_URL] to preferences[DeviceKeys.AI_LIST_SOURCE_KEY] }
+            .distinctUntilChanged()
+
+    suspend fun setAiListSource(
+        url: String?,
+        key: String?,
+    ) {
+        context.devicePreferencesDataStore.edit { preferences ->
+            if (url.isNullOrBlank()) preferences.remove(DeviceKeys.AI_LIST_SOURCE_URL) else preferences[DeviceKeys.AI_LIST_SOURCE_URL] = url
+            if (key.isNullOrBlank()) preferences.remove(DeviceKeys.AI_LIST_SOURCE_KEY) else preferences[DeviceKeys.AI_LIST_SOURCE_KEY] = key
+        }
+    }
+
+    val aiListReportEnabled: Flow<Boolean> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.AI_LIST_REPORT_ENABLED] ?: false }
+
+    suspend fun setAiListReportEnabled(enabled: Boolean) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.AI_LIST_REPORT_ENABLED] = enabled
+        }
+    }
+
+    /** The name AiSList shows beside this viewer's reports on its public leaderboard. */
+    val aiListReportName: Flow<String> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.AI_LIST_REPORT_NAME].orEmpty() }
+
+    suspend fun setAiListReportName(name: String) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            if (name.isBlank()) preferences.remove(Keys.AI_LIST_REPORT_NAME) else preferences[Keys.AI_LIST_REPORT_NAME] = name.trim()
         }
     }
 
@@ -2606,6 +2748,28 @@ class PlayerPreferences(
     suspend fun setAnimatedArtworkWifiOnly(enabled: Boolean) {
         context.devicePreferencesDataStore.edit { preferences ->
             preferences[DeviceKeys.ANIMATED_ARTWORK_WIFI_ONLY] = enabled
+        }
+    }
+
+    val commentGifsEnabled: Flow<Boolean> =
+        context.playerPreferencesDataStore.data
+            .map { preferences -> preferences[Keys.COMMENT_GIFS_ENABLED] ?: true }
+            .distinctUntilChanged()
+
+    suspend fun setCommentGifsEnabled(enabled: Boolean) {
+        context.playerPreferencesDataStore.edit { preferences ->
+            preferences[Keys.COMMENT_GIFS_ENABLED] = enabled
+        }
+    }
+
+    val commentGifsWifiOnly: Flow<Boolean> =
+        context.devicePreferencesDataStore.data
+            .map { preferences -> preferences[DeviceKeys.COMMENT_GIFS_WIFI_ONLY] ?: false }
+            .distinctUntilChanged()
+
+    suspend fun setCommentGifsWifiOnly(enabled: Boolean) {
+        context.devicePreferencesDataStore.edit { preferences ->
+            preferences[DeviceKeys.COMMENT_GIFS_WIFI_ONLY] = enabled
         }
     }
 

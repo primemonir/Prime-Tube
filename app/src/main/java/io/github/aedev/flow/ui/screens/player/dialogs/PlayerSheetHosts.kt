@@ -57,6 +57,7 @@ import io.github.aedev.flow.ui.screens.player.VideoPlayerViewModel
 import io.github.aedev.flow.ui.screens.player.state.PlayerCommentsUiState
 import io.github.aedev.flow.ui.screens.player.state.PlayerScreenState
 import io.github.aedev.flow.ui.screens.player.state.VideoPlayerUiState
+import io.github.aedev.flow.ui.screens.player.state.rememberPlayerCommentSaves
 import io.github.aedev.flow.ui.screens.player.state.rememberPlayerCommentsTimedFollow
 import io.github.aedev.flow.ui.screens.player.state.selectCommentSort
 import io.github.aedev.flow.ui.screens.player.state.visibleComments
@@ -288,28 +289,30 @@ internal fun PlayerSleepTimerSheetHost(
 
 @Composable
 internal fun PlayerCommentsPanelHost(
-    videoId: String,
+    video: Video,
     screenState: PlayerScreenState,
     viewModel: VideoPlayerViewModel,
     commentsUiState: PlayerCommentsUiState,
-    artworkUrl: String?,
     onNavigateToChannel: (String) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     canFollowVideo: Boolean = true,
+    canSaveComments: Boolean = true,
 ) {
+    val saves = rememberPlayerCommentSaves(video, viewModel).takeIf { canSaveComments }
     PlayerCommentsPanel(
-        comments = commentsUiState.visibleComments(screenState),
+        comments = commentsUiState.visibleComments(screenState, saves),
+        saves = saves,
         isLoading = commentsUiState.isLoading,
         isLoadingMore = commentsUiState.isLoadingMore,
         hasMore = commentsUiState.hasMore,
         selectedFilter = screenState.commentSortFilter,
         totalText = commentsUiState.totalText,
-        artworkUrl = artworkUrl,
+        artworkUrl = video.thumbnailUrl,
         showTimed = true,
         timedFollow = if (canFollowVideo) rememberPlayerCommentsTimedFollow(viewModel, screenState) else null,
         onFilterChanged = { filter ->
-            commentsUiState.selectCommentSort(filter, videoId, screenState, viewModel)
+            commentsUiState.selectCommentSort(filter, video.id, screenState, viewModel)
         },
         onSeekMs = { EnhancedPlayerManager.getInstance().seekTo(it) },
         onLoadReplies = { viewModel.loadCommentReplies(it) },
@@ -318,7 +321,7 @@ internal fun PlayerCommentsPanelHost(
             onClose()
             onNavigateToChannel(authorChannelRef)
         },
-        onLoadMore = { viewModel.loadMoreComments(videoId) },
+        onLoadMore = { viewModel.loadMoreComments(video.id) },
         onClose = onClose,
         modifier = modifier,
     )

@@ -17,7 +17,7 @@ object LoudnessGain {
                 ?: audioConfig?.loudnessDb?.let { -it }
                 ?: formatLoudnessDb?.let { -it }
                 ?: return null
-        return gainDb.toFloat().coerceIn(MIN_GAIN_DB, 0f)
+        return gainDb.toFloat().coerceIn(MIN_GAIN_DB, 0f) + 0f
     }
 
     /** The player volume for [gainDb]; 1 when there is nothing to apply. */

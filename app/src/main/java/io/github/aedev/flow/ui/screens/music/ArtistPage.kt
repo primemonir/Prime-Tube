@@ -109,6 +109,8 @@ fun ArtistPage(
     onSeeAllClick: (String, String?) -> Unit = { _, _ -> },
     onPlayWatchPlaylist: suspend (playlistId: String, params: String?) -> Boolean = { _, _ -> false },
     onStartRadio: (MusicTrack) -> Unit = {},
+    aiNotice: ArtistAiNotice? = null,
+    onShowAiArtist: () -> Unit = {},
 ) {
     val scrollState = rememberLazyListState()
     val contentFocus = remember { FocusRequester() }
@@ -227,6 +229,8 @@ fun ArtistPage(
                             },
                     )
                 }
+
+                artistAiNotice(aiNotice, onShowAiArtist)
 
                 if (artistDetails.description.isNotEmpty()) {
                     item(key = "bio") {

@@ -75,6 +75,11 @@ object MusicPlayerUtils {
         )
     }
 
+    /** Whether songs are asked for from the account now: it is ready, and the quality in use is High. */
+    suspend fun mayAskAccount(): Boolean =
+        io.github.aedev.flow.player.stream.AccountStreams.isReady() &&
+            loadAudioSelectionPreferences().musicAudioQuality in setOf(MusicAudioQuality.HIGH, MusicAudioQuality.AUTO)
+
     fun forceRefreshForVideo(videoId: String) {
         Log.d(TAG, "Force refresh requested for $videoId")
         activeRequests.remove(videoId)

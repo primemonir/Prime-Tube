@@ -34,7 +34,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import io.github.aedev.flow.R
+import io.github.aedev.flow.data.comments.SavedCommentTarget
+import io.github.aedev.flow.data.comments.SavedCommentTargetKind
 import io.github.aedev.flow.data.local.PlayerPreferences
+import io.github.aedev.flow.data.model.ShortVideo
 import io.github.aedev.flow.data.model.toVideo
 import io.github.aedev.flow.data.shorts.queue.ShortsQueueSource
 import io.github.aedev.flow.player.GlobalPlayerState
@@ -48,6 +51,9 @@ import io.github.aedev.flow.ui.components.shared.MediaSheetSlot
 import io.github.aedev.flow.ui.components.shared.applyVideoCommentFilters
 import io.github.aedev.flow.ui.components.shared.defaultSheetExpandedHeight
 import io.github.aedev.flow.ui.components.shared.rememberVideoShareAction
+import io.github.aedev.flow.ui.components.shared.savedcomments.OpenOnSavedCommentsEffect
+import io.github.aedev.flow.ui.components.shared.savedcomments.rememberCommentSaves
+import io.github.aedev.flow.ui.components.shared.savedcomments.rememberSavedCommentRows
 import io.github.aedev.flow.ui.components.shared.timedCommentOrders
 import io.github.aedev.flow.ui.components.shared.videoCommentSortFor
 import io.github.aedev.flow.ui.components.shorts.SHORTS_SHEET_HEIGHT_FRACTION
@@ -116,10 +122,26 @@ fun ShortsScreen(
     val isLoadingMoreComments by viewModel.isLoadingMoreComments.collectAsState()
     val hasMoreComments by viewModel.hasMoreComments.collectAsState()
     val commentTotalText by viewModel.commentTotalText.collectAsState()
-    val visibleComments =
-        remember(comments, commentSortFilter) {
-            applyVideoCommentFilters(comments, commentSortFilter)
+    val commentedShort = uiState.shorts.getOrNull(uiState.currentIndex)
+    val saves =
+        rememberCommentSaves(commentedShort?.id.orEmpty()) {
+            commentedShort?.toSavedCommentTarget() ?: SavedCommentTarget(id = "", kind = SavedCommentTargetKind.Short)
         }
+    val savedRows = rememberSavedCommentRows(saves, commentSortFilter == CommentSortFilter.SAVED, comments)
+    val visibleComments =
+        remember(comments, commentSortFilter, savedRows) {
+            if (commentSortFilter == CommentSortFilter.SAVED) {
+                savedRows
+            } else {
+                applyVideoCommentFilters(comments, commentSortFilter)
+            }
+        }
+
+    OpenOnSavedCommentsEffect(commentedShort?.id) {
+        commentSortFilter = CommentSortFilter.SAVED
+        commentedShort?.id?.let(viewModel::loadComments)
+        showCommentsSheet = true
+    }
 
     LaunchedEffect(source) { viewModel.load(source) }
 
@@ -251,7 +273,9 @@ fun ShortsScreen(
                 onFilterChanged = { filter ->
                     commentSortFilter = filter
                     uiState.shorts.getOrNull(uiState.currentIndex)?.id?.let { videoId ->
-                        if (filter == CommentSortFilter.TIMED) {
+                        if (filter == CommentSortFilter.SAVED) {
+                            Unit
+                        } else if (filter == CommentSortFilter.TIMED) {
                             viewModel.selectTimedComments(videoId, timedCommentOrders(commentSortOptions))
                         } else {
                             videoCommentSortFor(commentSortOptions, filter)?.let { sort -> viewModel.selectCommentSort(videoId, sort) }
@@ -275,6 +299,7 @@ fun ShortsScreen(
                 onSheetProgressChange = { progress -> sheetInsets.follow(sheetExpandedHeightPx * progress) },
                 dismissOnOutsideTap = true,
                 onDismiss = { showCommentsSheet = false },
+                saves = saves,
             )
         }
 
@@ -347,3 +372,15 @@ fun ShortsScreen(
         }
     }
 }
+
+
+private fun ShortVideo.toSavedCommentTarget(): SavedCommentTarget =
+    SavedCommentTarget(
+        id = id,
+        kind = SavedCommentTargetKind.Short,
+        title = title,
+        channelName = channelName,
+        channelId = channelId,
+        thumbnailUrl = thumbnailUrl,
+        durationSeconds = (durationMs / 1000).toInt(),
+    )

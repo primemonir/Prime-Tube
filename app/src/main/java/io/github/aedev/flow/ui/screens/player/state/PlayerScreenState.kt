@@ -118,6 +118,12 @@ class PlayerScreenState {
         activeSheet = sheet
     }
 
+    /** Opens the comments on their Saved chip. */
+    internal fun openSavedComments() {
+        commentSortFilter = CommentSortFilter.SAVED
+        open(PlayerSheet.Comments())
+    }
+
     internal fun closeSheet() {
         activeSheet = PlayerSheet.None
     }
@@ -180,3 +186,6 @@ internal fun transcriptTrackUrl(
         ?: readable.firstOrNull { !it.isTranslated }?.url
         ?: readable.firstOrNull()?.url
 }
+
+internal fun hasTranscriptTrack(playerState: io.github.aedev.flow.player.EnhancedPlayerState): Boolean =
+    playerState.availableSubtitles.any { it.url.startsWith("http") }

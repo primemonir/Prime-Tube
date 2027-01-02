@@ -39,6 +39,13 @@ private const val DEFAULT_PREFETCH_PAGES = 3
 private const val TIMED_PAGES_PER_ORDER = 8
 private const val TIMED_MORE_PAGES_PER_ORDER = 2
 
+/**
+ * Pages Oldest reads of the Newest order before turning it around, about 500 comments. YouTube has no
+ * oldest-first order, so the only way to the oldest comment is to the end of the newest-first one,
+ * which on a big video is thousands of requests; past this the list says how far it reached.
+ */
+internal const val OLDEST_PAGE_LIMIT = 25
+
 /** What the pager needs to know about the surface's playback before it spends the network on comments. */
 internal data class CommentsPlaybackState(
     val isPlaybackLoading: Boolean,

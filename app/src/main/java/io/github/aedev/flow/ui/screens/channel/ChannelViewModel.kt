@@ -7,12 +7,14 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.R
+import io.github.aedev.flow.data.contentfilter.aislist.AiListRepository
+import io.github.aedev.flow.data.contentfilter.aislist.AiVerdict
+import io.github.aedev.flow.data.contentfilter.aislist.AllowedAiChannel
 import io.github.aedev.flow.data.local.ChannelSubscription
 import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.data.local.SubscriptionRepository
 import io.github.aedev.flow.data.local.dao.SubscriptionGroupDao
 import io.github.aedev.flow.data.local.entity.SubscriptionGroupEntity
-import io.github.aedev.flow.data.model.Comment
 import io.github.aedev.flow.data.model.SubscriptionGroup
 import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.data.model.distinctByNonBlankKey
@@ -34,6 +36,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -50,6 +53,7 @@ class ChannelViewModel
         private val subscriptionGroupDao: SubscriptionGroupDao,
         private val notesRepository: NotesRepository,
         private val playerPreferences: PlayerPreferences,
+        private val aiList: AiListRepository,
     ) : ViewModel() {
         val subscriptionGroups: StateFlow<List<SubscriptionGroup>> =
             subscriptionGroupDao
@@ -170,9 +174,25 @@ class ChannelViewModel
 
         private val _uiState = MutableStateFlow(ChannelUiState())
         val uiState: StateFlow<ChannelUiState> = _uiState.asStateFlow()
+
+        /** Whether this channel is on the AI list, for the banner under its name. */
+        val aiVerdict: StateFlow<AiVerdict> =
+            combine(_uiState.map { it.header }.distinctUntilChanged(), aiList.matcher) { header, matcher ->
+                header?.let {
+                    matcher.learn(it.id, it.handle)
+                    matcher.verdict(it.id, it.handle)
+                } ?: AiVerdict.NONE
+            }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(GROUPS_SUBSCRIPTION_TIMEOUT_MS), AiVerdict.NONE)
+
+        /** Shows this channel's videos again despite the AI list; Hidden from you can undo it. */
+        fun showAiChannel() {
+            val header = _uiState.value.header ?: return
+            viewModelScope.launch { aiList.allow(AllowedAiChannel(id = header.id, name = header.title, handle = header.handle)) }
+        }
         private val communityController = ChannelCommunityController(viewModelScope)
         private var requestedChannelUrl: String? = null
         internal val communityUiState: StateFlow<ChannelCommunityUiState> = communityController.state
+        internal val communityComments get() = communityController.comments
 
         private val tabController = ChannelTabController(viewModelScope)
         internal val tabStates: StateFlow<Map<ChannelTabKind, ChannelTabState>> =
@@ -350,19 +370,11 @@ class ChannelViewModel
             ensureTabLoaded(kind)
         }
 
-        fun openCommunityPostComments(post: CommunityPost) = communityController.openComments(post)
-
-        fun closeCommunityPostComments() = communityController.closeComments()
+        fun openCommunityPostComments(post: CommunityPost) = communityController.comments.open(post)
 
         fun retryCommunityPosts() = communityController.retryPosts()
 
         fun loadMoreCommunityPosts() = communityController.loadMorePosts()
-
-        fun loadMoreCommunityPostComments() = communityController.loadMoreComments()
-
-        fun loadCommunityCommentReplies(comment: Comment) = communityController.loadReplies(comment, append = false)
-
-        fun loadMoreCommunityCommentReplies(comment: Comment) = communityController.loadReplies(comment, append = true)
 
         // ── Channel search ────────────────────────────────────────────────────────
 

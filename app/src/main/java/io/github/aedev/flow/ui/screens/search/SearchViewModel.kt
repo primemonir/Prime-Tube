@@ -173,8 +173,8 @@ class SearchViewModel
             _searchKey.value = null
         }
 
-        suspend fun getSearchSuggestions(query: String): List<SearchSuggestion> =
-            runCatching { suggestionsRepository.suggestions(query) }.getOrDefault(emptyList())
+        suspend fun getSearchSuggestions(query: String): List<SearchSuggestion>? =
+            runCatching { suggestionsRepository.suggestions(query) }.getOrNull()
 
         private fun onHeader(header: SearchHeader) {
             _uiState.update { it.copy(header = header) }

@@ -76,11 +76,10 @@ internal fun PlayerDetailSideColumn(
             screenState.activeSheet == PlayerSheet.Comments() && commentsEnabled -> {
                 BackHandler(onBack = closeSheet)
                 PlayerCommentsPanelHost(
-                    videoId = video.id,
+                    video = video,
                     screenState = screenState,
                     viewModel = viewModel,
                     commentsUiState = commentsUiState,
-                    artworkUrl = video.thumbnailUrl,
                     onNavigateToChannel = onChannelClick,
                     onClose = closeSheet,
                     modifier = paneModifier,
@@ -132,7 +131,6 @@ internal fun PlayerDetailSideColumn(
                     trackUrl = transcriptTrackUrl(playerState, screenState),
                     tracks = playerState.availableSubtitles,
                     chapters = uiState.chapters,
-                    artworkUrl = video.thumbnailUrl,
                     asSidePanel = true,
                     expandedHeight = paneHeight,
                     onDismiss = closeSheet,
@@ -209,12 +207,11 @@ internal fun PlayerDetailSideColumn(
                             // most useful thing instead: the comments, or the description when those are off too.
                             !showRelatedVideos && commentsEnabled -> {
                                 PlayerCommentsPanelHost(
-                                    videoId = video.id,
+                                    video = video,
                                     screenState = screenState,
                                     viewModel = viewModel,
                                     commentsUiState = commentsUiState,
-                                    artworkUrl = video.thumbnailUrl,
-                                    onNavigateToChannel = onChannelClick,
+                                                    onNavigateToChannel = onChannelClick,
                                     onClose = closeSheet,
                                     modifier = paneModifier,
                                 )

@@ -95,6 +95,7 @@ internal fun ColumnScope.SearchResultsBody(
     onPlaylistClick: (Playlist) -> Unit,
     onShortsQueue: (ShortsQueueSource) -> Unit,
     dismissKeyboard: () -> Unit,
+    onPostClick: (io.github.aedev.flow.innertube.pages.renderer.CommunityPost) -> Unit = {},
     maxAutoColumns: Int = FEED_MAX_AUTO_COLUMNS,
     minCellWidth: Dp = FeedCardMinWidth,
     bell: SubscriptionBellViewModel = sharedSubscriptionBellViewModel(),
@@ -122,6 +123,7 @@ internal fun ColumnScope.SearchResultsBody(
                     },
                     onChannelClick = onChannelClick,
                     onPlaylistClick = onPlaylistClick,
+                    onPostClick = onPostClick,
                     dismissKeyboard = dismissKeyboard,
                     isSubscribed = { it in subscribedIds },
                     onSubscribeToggle = { channel ->

@@ -32,12 +32,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import io.github.aedev.flow.R
+import io.github.aedev.flow.data.contentfilter.aislist.AiVerdict
 import io.github.aedev.flow.innertube.models.AlbumItem
 import io.github.aedev.flow.innertube.models.ArtistItem
 import io.github.aedev.flow.innertube.models.PlaylistItem
 import io.github.aedev.flow.innertube.models.SongItem
 import io.github.aedev.flow.innertube.models.YTItem
+import io.github.aedev.flow.ui.components.shared.card.rememberAiListVerdict
 import io.github.aedev.flow.ui.components.shared.flowArtistShape
+import io.github.aedev.flow.ui.screens.music.aiCreditedIds
 import io.github.aedev.flow.ui.screens.music.convertSongToMusicTrack
 
 /**
@@ -71,6 +74,9 @@ fun MusicCollectionRow(
         return
     }
 
+    val aiWarned = rememberAiListVerdict(item) { it.musicVerdict(item.aiCreditedIds()) == AiVerdict.WARN }
+    val aiLabel = if (aiWarned) stringResource(R.string.ai_list_label) else null
+
     Row(
         modifier =
             modifier
@@ -100,7 +106,9 @@ fun MusicCollectionRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = item.rowSubtitle(showPlayCount),
+                text =
+                    listOfNotNull(item.rowSubtitle(showPlayCount), aiLabel)
+                        .joinToString(" ${stringResource(R.string.metadata_separator)} "),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
                 maxLines = 1,

@@ -98,8 +98,7 @@ import io.github.aedev.flow.ui.components.layout.topbar.FlowTopBar
 import io.github.aedev.flow.ui.components.shared.ChannelAvatarImage
 import io.github.aedev.flow.ui.components.shared.CollectionEditDialog
 import io.github.aedev.flow.ui.components.shared.CollectionSheetEntry
-import io.github.aedev.flow.ui.components.shared.CommentSortFilter
-import io.github.aedev.flow.ui.components.shared.FlowCommentsBottomSheet
+import io.github.aedev.flow.ui.components.shared.MediaPostCommentsSheet
 import io.github.aedev.flow.ui.components.shared.FlowEmptyState
 import io.github.aedev.flow.ui.components.shared.FlowErrorState
 import io.github.aedev.flow.ui.components.shared.FlowLoadingIndicator
@@ -107,7 +106,6 @@ import io.github.aedev.flow.ui.components.shared.FlowNoteEditorDialog
 import io.github.aedev.flow.ui.components.shared.FlowSubscribeButton
 import io.github.aedev.flow.ui.components.shared.FullSizeImageDialog
 import io.github.aedev.flow.ui.components.shared.SaveToCollectionSheet
-import io.github.aedev.flow.ui.components.shared.sortCommentsByFilter
 import io.github.aedev.flow.ui.theme.extendedColors
 import io.github.aedev.flow.ui.youtubeChannelUrl
 import io.github.aedev.flow.utils.ThumbnailUrlResolver
@@ -141,6 +139,7 @@ fun ChannelScreen(
     val subscribedChannelIds by viewModel.subscribedChannelIds.collectAsStateWithLifecycle()
     val notifyingChannelIds by viewModel.notifyingChannelIds.collectAsStateWithLifecycle()
     val channelNote by viewModel.channelNote.collectAsStateWithLifecycle()
+    val aiVerdict by viewModel.aiVerdict.collectAsStateWithLifecycle()
     val notesEnabled by viewModel.notesEnabled.collectAsStateWithLifecycle()
     val showShortsTab by viewModel.showShortsTab.collectAsStateWithLifecycle()
     var showNoteEditor by rememberSaveable { mutableStateOf(false) }
@@ -157,15 +156,6 @@ fun ChannelScreen(
 
     var showCollapsedChannelTitle by remember(channelUrl) { mutableStateOf(false) }
     val collapsedChannelTitle = uiState.header?.title.orEmpty()
-    var communityCommentSort by rememberSaveable { mutableStateOf(CommentSortFilter.TOP) }
-    val sortedCommunityComments =
-        remember(communityUiState.comments, communityCommentSort) {
-            sortCommentsByFilter(communityUiState.comments, communityCommentSort)
-        }
-
-    LaunchedEffect(communityUiState.activePost?.id) {
-        communityCommentSort = CommentSortFilter.TOP
-    }
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(
@@ -248,6 +238,8 @@ fun ChannelScreen(
                             onChannelNotificationChange = viewModel::setChannelNotifications,
                             channelNote = channelNote.takeIf { notesEnabled },
                             onEditNote = { showNoteEditor = true }.takeIf { notesEnabled },
+                            aiVerdict = aiVerdict,
+                            onShowAiChannel = viewModel::showAiChannel,
                             onSubscribeChannel = viewModel::setChannelSubscription,
                             onVideoClick = onVideoClick,
                             onChannelClick = onChannelClick,
@@ -288,23 +280,10 @@ fun ChannelScreen(
             }
         }
 
-        if (communityUiState.activePost != null) {
-            FlowCommentsBottomSheet(
-                comments = sortedCommunityComments,
-                isLoading = communityUiState.isLoadingComments,
-                onDismiss = viewModel::closeCommunityPostComments,
-                selectedFilter = communityCommentSort,
-                onFilterChanged = { communityCommentSort = it },
-                isLoadingMore = communityUiState.isLoadingMoreComments,
-                onLoadMore = viewModel::loadMoreCommunityPostComments,
-                hasMore = communityUiState.commentsContinuation != null,
-                onLoadReplies = viewModel::loadCommunityCommentReplies,
-                onLoadMoreReplies = viewModel::loadMoreCommunityCommentReplies,
-                onAuthorClick = { authorChannelId ->
-                    if (authorChannelId.isNotBlank()) onChannelClick(authorChannelId)
-                },
-            )
-        }
+        MediaPostCommentsSheet(
+            loader = viewModel.communityComments,
+            onAuthorClick = { authorChannelId -> onChannelClick(authorChannelId) },
+        )
     }
 
     val channelId = uiState.header?.id.orEmpty()

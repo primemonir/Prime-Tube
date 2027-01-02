@@ -222,8 +222,9 @@ class PlaylistRepository
             description: String,
             videos: List<Video>,
             isMusic: Boolean = false,
+            createdAt: Long = System.currentTimeMillis(),
         ): String {
-            val now = System.currentTimeMillis()
+            val now = createdAt
             val playlistId = now.toString()
             videoDao.insertVideosOrIgnore(videos.map(::normalizedEntity))
             playlistDao.insertPlaylistWithVideos(
@@ -289,6 +290,62 @@ class PlaylistRepository
                     isUserCreated = false,
                 )
             playlistDao.insertPlaylist(entity)
+        }
+
+        /** Saves a playlist the viewer does not own together with its [videos], as one change. */
+        suspend fun saveExternalPlaylist(
+            id: String,
+            name: String,
+            description: String,
+            thumbnailUrl: String,
+            isMusic: Boolean,
+            videos: List<Video>,
+        ) {
+            require(videos.isNotEmpty()) { "Nothing to save in $id" }
+            val now = System.currentTimeMillis()
+            val entries = videos.distinctBy { it.id }
+            videoDao.mergeMetadata(entries.map(::normalizedEntity))
+            playlistDao.insertPlaylistWithVideos(
+                playlist =
+                    PlaylistEntity(
+                        id = id,
+                        name = name,
+                        description = description,
+                        thumbnailUrl = entries.first().thumbnailUrl.ifEmpty { thumbnailUrl },
+                        isPrivate = false,
+                        createdAt = now,
+                        isMusic = isMusic,
+                        isUserCreated = false,
+                    ),
+                entries =
+                    entries.mapIndexed { index, video ->
+                        PlaylistVideoCrossRef(playlistId = id, videoId = video.id, position = index.toLong(), addedAt = now)
+                    },
+            )
+        }
+
+        /** Replaces a fixed list's (Watch Later / Saved Shorts) contents with [videos], in order. */
+        suspend fun importIntoFixedList(
+            playlistId: String,
+            videos: List<Video>,
+        ) {
+            val entries = videos.distinctBy { it.id }
+            videoDao.mergeMetadata(entries.map(::normalizedEntity))
+            if (playlistDao.getPlaylist(playlistId) == null) {
+                playlistDao.insertPlaylist(
+                    PlaylistEntity(
+                        id = playlistId,
+                        name = if (playlistId == WATCH_LATER_ID) "Watch Later" else "Saved Shorts",
+                        description = "",
+                        thumbnailUrl = entries.firstOrNull()?.thumbnailUrl.orEmpty(),
+                        isPrivate = true,
+                        createdAt = System.currentTimeMillis(),
+                        isMusic = false,
+                        isUserCreated = false,
+                    ),
+                )
+            }
+            playlistDao.replacePlaylistVideos(playlistId, entries.map { it.id })
         }
 
         /** Moves a stored playlist to the music library, or back to the video library. */

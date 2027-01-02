@@ -29,6 +29,7 @@ import io.github.aedev.flow.ui.components.shared.CommentsTimedFollow
 import io.github.aedev.flow.ui.components.shared.CommentsTimedFollowRow
 import io.github.aedev.flow.ui.components.shared.FlowCommentsList
 import io.github.aedev.flow.ui.components.shared.rememberMediaArtworkTint
+import io.github.aedev.flow.ui.components.shared.savedcomments.CommentSaves
 
 /**
  * Comments rendered as an inline panel rather than a modal sheet, so the video stays visible.
@@ -53,6 +54,7 @@ fun PlayerCommentsPanel(
     artworkUrl: String? = null,
     showTimed: Boolean = false,
     timedFollow: CommentsTimedFollow? = null,
+    saves: CommentSaves? = null,
 ) {
     val listState = rememberLazyListState()
     val tint = rememberMediaArtworkTint(artworkUrl)
@@ -114,6 +116,7 @@ fun PlayerCommentsPanel(
             hasMore = hasMore,
             tint = tint,
             timedFollow = timedFollow,
+            saves = saves,
             modifier = Modifier.fillMaxWidth().weight(1f),
         )
     }

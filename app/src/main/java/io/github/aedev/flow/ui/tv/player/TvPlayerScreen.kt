@@ -1,7 +1,6 @@
 package io.github.aedev.flow.ui.tv.player
 
 import android.os.SystemClock
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
@@ -9,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,16 +29,15 @@ import io.github.aedev.flow.data.model.Video
 import io.github.aedev.flow.player.EnhancedPlayerManager
 import io.github.aedev.flow.player.GlobalPlayerState
 import io.github.aedev.flow.player.subtitle.SubtitleChoice
-import io.github.aedev.flow.ui.components.shared.MediaDownloadPrompt
 import io.github.aedev.flow.ui.components.shared.SaveVideoSheet
 import io.github.aedev.flow.ui.components.videoplayer.VideoPlayerSurface
 import io.github.aedev.flow.ui.components.videoplayer.controls.PlayerControlActions
 import io.github.aedev.flow.ui.components.videoplayer.overlay.AutoplayCountdownOverlay
-import io.github.aedev.flow.ui.components.videoplayer.overlay.SponsorBlockSkipButton
 import io.github.aedev.flow.ui.components.videoplayer.subtitle.Media3SubtitleOverlay
 import io.github.aedev.flow.ui.screens.player.VideoPlayerViewModel
 import io.github.aedev.flow.ui.screens.player.effects.KeepScreenOnEffect
 import io.github.aedev.flow.ui.screens.player.effects.PositionTrackingEffect
+import io.github.aedev.flow.ui.screens.player.effects.SubscriptionAndLikeEffect
 import io.github.aedev.flow.ui.screens.player.effects.WatchProgressSaveEffect
 import io.github.aedev.flow.ui.screens.player.state.PlayerSheet
 import io.github.aedev.flow.ui.screens.player.state.rememberPlayerCommentsUiState
@@ -87,27 +84,26 @@ fun TvPlayerScreen(
     val overlayState by overlayController.state.collectAsStateWithLifecycle()
     var scrubUiState by remember { mutableStateOf(TvScrubController.ScrubState()) }
     var showSave by remember { mutableStateOf(false) }
-    var showDownload by remember { mutableStateOf(false) }
 
     val rootFocusRequester = remember { FocusRequester() }
     val seekBarFocusRequester = remember { FocusRequester() }
     val playPauseFocusRequester = remember { FocusRequester() }
     val upNextFocusRequester = remember { FocusRequester() }
     val countdownFocusRequester = remember { FocusRequester() }
+    val errorFocusRequester = remember { FocusRequester() }
     var seekBarFocused by remember { mutableStateOf(false) }
     var upNextShown by remember { mutableStateOf(false) }
     var pendingFocusTarget by remember { mutableStateOf(TvPlayerFocusTarget.PLAY_PAUSE) }
 
     val autoplayCountdown by manager.autoplayCountdown.collectAsStateWithLifecycle()
     val sponsorSegments by manager.sponsorSegments.collectAsStateWithLifecycle()
-    val sponsorSkippedOnce by manager.sbSkippedOnce.collectAsStateWithLifecycle()
     val queueVideos by manager.queueVideos.collectAsStateWithLifecycle()
     val currentQueueIndex by manager.currentQueueIndexState.collectAsStateWithLifecycle()
 
     PositionTrackingEffect(
         isPlaying = playerState.isPlaying,
         screenState = screenState,
-        showsPreciseProgress = overlayState.mode == TvOverlayMode.TRANSPORT,
+        showsPreciseProgress = overlayState.mode == TvOverlayMode.TRANSPORT || overlayState.mode == TvOverlayMode.SEEK,
     )
     KeepScreenOnEffect(
         isPlaying = playerState.isPlaying || playerState.isBuffering,
@@ -123,6 +119,8 @@ fun TvPlayerScreen(
         uiState = uiState,
         viewModel = viewModel,
     )
+    TvPageSyncEffect(video, viewModel)
+    SubscriptionAndLikeEffect(video.id, uiState, viewModel)
     TvPlayerSheetEffects(video.id, screenState, viewModel, prefs.commentsEnabled)
 
     fun openSheet(sheet: PlayerSheet) {
@@ -142,7 +140,8 @@ fun TvPlayerScreen(
     }
 
     fun revealTransport(target: TvPlayerFocusTarget) {
-        if (overlayController.state.value.mode == TvOverlayMode.HIDDEN) {
+        val mode = overlayController.state.value.mode
+        if (mode == TvOverlayMode.HIDDEN || mode == TvOverlayMode.SEEK) {
             pendingFocusTarget = target
             overlayController.showTransport()
         }
@@ -210,7 +209,8 @@ fun TvPlayerScreen(
                         currentPositionMs = manager.getCurrentPosition().coerceAtLeast(0L),
                         durationMs = manager.getDuration().coerceAtLeast(0L),
                     )
-                revealTransport(TvPlayerFocusTarget.SEEK_BAR)
+                // A live stream has no seek bar to show alone, so it keeps the full controls.
+                if (manager.playerState.value.isLive) revealTransport(TvPlayerFocusTarget.SEEK_BAR) else overlayController.showSeek()
             }
 
             TvPlayerAction.COMMIT_SCRUB -> {
@@ -225,7 +225,11 @@ fun TvPlayerScreen(
         remember {
             TvPlayerInput(
                 overlayMode = {
-                    if (manager.autoplayCountdown.value.isActive) TvOverlayMode.PANEL else overlayController.state.value.mode
+                    tvPlayerInputMode(
+                        overlayMode = overlayController.state.value.mode,
+                        countdownActive = manager.autoplayCountdown.value.isActive,
+                        errorShown = viewModel.uiState.value.error != null,
+                    )
                 },
                 seekBarFocused = { seekBarFocused },
                 isScrubbing = { scrubController.current.isScrubbing },
@@ -242,7 +246,7 @@ fun TvPlayerScreen(
     TvOverlayAutoHideEffect(overlayController, overlayState, playerState.isPlaying, scrubUiState.isScrubbing)
     TvOverlayFocusEffect(
         mode = overlayState.mode,
-        rootFocusRequester = rootFocusRequester,
+        hiddenTarget = { if (viewModel.uiState.value.error != null) errorFocusRequester else rootFocusRequester },
         transportTarget = {
             val target = pendingFocusTarget
             pendingFocusTarget = TvPlayerFocusTarget.PLAY_PAUSE
@@ -255,32 +259,19 @@ fun TvPlayerScreen(
         onHidden = { upNextShown = false },
     )
 
-    LaunchedEffect(video.id) {
-        rootFocusRequester.requestFocus()
-    }
-    LaunchedEffect(upNextShown) {
-        if (upNextShown && overlayController.state.value.mode == TvOverlayMode.TRANSPORT) upNextFocusRequester.requestFocus()
-    }
-    LaunchedEffect(autoplayCountdown.isActive) {
-        if (autoplayCountdown.isActive) countdownFocusRequester.requestFocus()
-    }
-
-    BackHandler {
-        when {
-            scrubController.current.isScrubbing -> {
-                scrubController.cancel()
-                scrubUiState = scrubController.current
-            }
-
-            overlayController.state.value.mode == TvOverlayMode.PANEL -> {
-                closeSheet()
-            }
-
-            !overlayController.onBack() -> {
-                onClose()
-            }
-        }
-    }
+    TvPlayerFocusRequests(
+        videoId = video.id,
+        upNextShown = upNextShown,
+        countdownActive = autoplayCountdown.isActive,
+        errorShown = uiState.error != null,
+        overlayMode = { overlayController.state.value.mode },
+        focus = TvPlayerFocusRequesters(rootFocusRequester, upNextFocusRequester, countdownFocusRequester, errorFocusRequester),
+        onErrorShown = {
+            if (overlayController.state.value.mode == TvOverlayMode.PANEL) closeSheet()
+            overlayController.hide()
+        },
+    )
+    TvPlayerBackHandler(scrubController, overlayController, { scrubUiState = scrubController.current }, ::closeSheet, onClose)
 
     Box(
         modifier =
@@ -310,13 +301,15 @@ fun TvPlayerScreen(
         )
 
         TvPlayerControls(
-            visible = overlayState.mode == TvOverlayMode.TRANSPORT,
+            visible = overlayState.mode == TvOverlayMode.TRANSPORT || overlayState.mode == TvOverlayMode.SEEK,
+            seekOnly = overlayState.mode == TvOverlayMode.SEEK,
             video = video,
             isPlaying = playerState.isPlaying,
             isBuffering = playerState.isBuffering,
             isLive = playerState.isLive,
             subtitlesAvailable = playerState.availableSubtitles.isNotEmpty(),
             subtitlesOn = playerState.selectedSubtitleUrl != null,
+            engagement = uiState.tvEngagement(video),
             positionMs = { screenState.currentPosition },
             durationMs = { screenState.duration },
             scrubTargetMs = scrubUiState.takeIf { it.isScrubbing }?.targetMs,
@@ -332,9 +325,13 @@ fun TvPlayerScreen(
                 ),
             utilityActions =
                 TvPlayerUtilityActions(
+                    onLike = { viewModel.toggleLike(video, video.title) },
+                    onSubscribe = {
+                        val avatar = uiState.channelAvatarUrl?.takeIf(String::isNotEmpty) ?: video.channelThumbnailUrl
+                        viewModel.toggleSubscription(video.channelId, video.channelName, avatar.orEmpty())
+                    },
                     onCaptions = { perform(TvPlayerAction.TOGGLE_CAPTIONS, 0) },
                     onSave = { showSave = true },
-                    onDownload = { showDownload = true },
                     onComments = { openSheet(PlayerSheet.Comments(fullscreen = true)) },
                     onLiveChat = { openSheet(PlayerSheet.LiveChat(fullscreen = true)) },
                     onInfo = { openSheet(PlayerSheet.Description) },
@@ -353,20 +350,15 @@ fun TvPlayerScreen(
                     firstItemFocusRequester = upNextFocusRequester,
                 )
             },
+            onChannelClick = { onOpenChannel(video.channelId) },
         )
 
-        SponsorBlockSkipButton(
+        TvSponsorSkipButton(
             sponsorSegments = sponsorSegments,
-            currentPositionMs = (screenState.currentPosition / 1_000L) * 1_000L,
-            categoryActions = manager.sbCategoryActions,
-            skippedOnceUuids = sponsorSkippedOnce,
+            positionMs = { screenState.currentPosition },
             controlsVisible = overlayState.mode != TvOverlayMode.HIDDEN,
             playbackEnded = playerState.hasEnded,
-            onSkipClick = manager::skipToSegmentEnd,
-            modifier =
-                Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(LocalTvDimens.current.overscanHorizontal),
+            modifier = Modifier.align(Alignment.TopEnd).padding(LocalTvDimens.current.overscanHorizontal),
         )
 
         TvPlayerSheets(
@@ -386,25 +378,18 @@ fun TvPlayerScreen(
         }
 
         TvPlayerStatus(
-            loading = overlayState.mode == TvOverlayMode.HIDDEN && (uiState.isLoading || playerState.isBuffering),
+            loading =
+                (overlayState.mode == TvOverlayMode.HIDDEN || overlayState.mode == TvOverlayMode.SEEK) &&
+                    (uiState.isLoading || playerState.isBuffering),
             error = uiState.error?.let { error -> uiState.errorHint?.let { hint -> "$error\n$hint" } ?: error },
             onRetry = viewModel::retryLoadVideo,
+            onResetSession = if (uiState.errorOffersSessionReset) ({ viewModel.resetSessionAndRetry() }) else null,
+            errorFocusRequester = errorFocusRequester,
             modifier = Modifier.align(Alignment.Center),
         )
     }
 
     if (showSave) {
         SaveVideoSheet(video = video, onDismiss = { showSave = false })
-    }
-    if (showDownload) {
-        MediaDownloadPrompt(
-            streamSizes = uiState.streamSizes,
-            videoFormats = uiState.innerTubeVideoFormats,
-            audioFormats = uiState.innerTubeAudioFormats,
-            video = video,
-            subtitles = playerState.availableSubtitles,
-            currentPlayingHeight = playerState.effectiveQuality,
-            onDismiss = { showDownload = false },
-        )
     }
 }

@@ -29,6 +29,7 @@ import io.github.aedev.flow.ui.screens.player.state.PlayerCommentsUiState
 import io.github.aedev.flow.ui.screens.player.state.PlayerScreenState
 import io.github.aedev.flow.ui.screens.player.state.PlayerSheet
 import io.github.aedev.flow.ui.screens.player.state.VideoPlayerUiState
+import io.github.aedev.flow.ui.screens.player.state.rememberPlayerCommentSaves
 import io.github.aedev.flow.ui.screens.player.state.rememberPlayerCommentsTimedFollow
 import io.github.aedev.flow.ui.screens.player.state.transcriptTrackUrl
 import io.github.aedev.flow.ui.screens.player.state.visibleComments
@@ -56,7 +57,8 @@ internal fun PlayerBottomSheetsContainer(
     hostedInSidePanel: Boolean = false,
     onMediaSheetProgressChange: (Float) -> Unit = {},
 ) {
-    val visibleComments = commentsUiState.visibleComments(screenState)
+    val saves = rememberPlayerCommentSaves(video, viewModel)
+    val visibleComments = commentsUiState.visibleComments(screenState, saves)
 
     val handleSeek: (Long) -> Unit =
         remember {
@@ -96,6 +98,8 @@ internal fun PlayerBottomSheetsContainer(
             collapsedHeight = mediaSheetCollapsedHeight,
             onSheetProgressChange = onMediaSheetProgressChange,
             onDismiss = { screenState.closeSheet() },
+            videoId = video.id,
+            saves = saves,
         )
     }
 
@@ -107,6 +111,7 @@ internal fun PlayerBottomSheetsContainer(
             collapsedHeight = mediaSheetCollapsedHeight,
             onSheetProgressChange = onMediaSheetProgressChange,
             onDismiss = { screenState.closeSheet() },
+            videoId = video.id,
         )
     }
 

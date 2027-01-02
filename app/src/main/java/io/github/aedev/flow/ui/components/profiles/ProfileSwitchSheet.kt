@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
@@ -28,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -43,6 +46,7 @@ import io.github.aedev.flow.data.profile.displayName
 import io.github.aedev.flow.ui.components.layout.LocalFlowSnackbarHostState
 import io.github.aedev.flow.ui.components.settings.SettingsDestination
 import io.github.aedev.flow.ui.components.settings.SettingsTarget
+import io.github.aedev.flow.ui.components.shared.ChannelAvatarImage
 import io.github.aedev.flow.ui.components.shared.FlowNavRow
 import io.github.aedev.flow.ui.components.shared.FlowRowGroup
 import io.github.aedev.flow.ui.components.shared.FlowSectionHeader
@@ -88,7 +92,16 @@ fun ProfileTopBarAction(
     val description = stringResource(R.string.profiles_action_description, running.displayName(context))
 
     IconButton(onClick = { open = true }, modifier = Modifier.semantics { contentDescription = description }) {
-        ProfileAvatar(running, size = TopBarAvatarSize)
+        val accountAvatar = viewModel.sheetEntry?.avatarUrl()
+        if (accountAvatar != null) {
+            ChannelAvatarImage(
+                url = accountAvatar,
+                contentDescription = null,
+                modifier = Modifier.size(TopBarAvatarSize).clip(CircleShape),
+            )
+        } else {
+            ProfileAvatar(running, size = TopBarAvatarSize)
+        }
     }
 
     SwitchRefusals(viewModel)
@@ -101,6 +114,7 @@ fun ProfileTopBarAction(
             onAdd = { onOpenSettings(SettingsTarget(SettingsDestination.PROFILE_EDIT)) },
             onManage = { onOpenSettings(SettingsTarget(SettingsDestination.PROFILES)) },
             onDismiss = { open = false },
+            entry = viewModel.sheetEntry,
         )
     }
 }
@@ -113,6 +127,7 @@ internal fun ProfileSwitchSheet(
     onAdd: () -> Unit,
     onManage: () -> Unit,
     onDismiss: () -> Unit,
+    entry: ProfileSheetEntry? = null,
 ) {
     val context = LocalContext.current
     val atLimit = profiles.size >= ProfileRegistry.MAX_PROFILES
@@ -130,7 +145,8 @@ internal fun ProfileSwitchSheet(
         QuickActionsGroup(
             title = null,
             rows =
-                listOf(
+                listOfNotNull(
+                    entry?.let { QuickActionRow("profiles.entry") { shape -> it.Row(shape, closeSheet = sheet::close) } },
                     QuickActionRow("profiles.add") { shape ->
                         FlowNavRow(
                             title = stringResource(R.string.profiles_add),

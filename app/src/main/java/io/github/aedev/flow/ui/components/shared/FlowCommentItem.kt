@@ -4,6 +4,7 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,6 +26,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -48,9 +51,12 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
@@ -60,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.model.Comment
+import io.github.aedev.flow.ui.components.shared.savedcomments.CommentSaves
 import io.github.aedev.flow.utils.formatLikeCount
 
 private val ThreadHorizontalPadding = 16.dp
@@ -88,6 +95,7 @@ fun FlowCommentItem(
     onAuthorClick: (String) -> Unit = {},
     onAvatarClick: (String) -> Unit = {},
     tint: MediaArtworkTint? = null,
+    saves: CommentSaves? = null,
 ) {
     var isExpanded by remember { mutableStateOf(false) }
     var isRepliesVisible by remember { mutableStateOf(false) }
@@ -223,9 +231,14 @@ fun FlowCommentItem(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                comment.image?.let { image ->
+                    Spacer(modifier = Modifier.height(8.dp))
+                    FlowCommentImage(image = image)
+                }
 
-                CommentEngagementRow(comment = comment)
+                Spacer(modifier = Modifier.height(if (saves == null) 8.dp else 2.dp))
+
+                CommentEngagementRow(comment = comment, saves = saves)
 
                 if (comment.replyCount > 0) {
                     RepliesToggle(
@@ -254,6 +267,7 @@ fun FlowCommentItem(
                 onSeekMs = onSeekMs,
                 onAuthorClick = onAuthorClick,
                 onAvatarClick = onAvatarClick,
+                saves = saves,
                 onLoadMore = {
                     isLoadingReplies = true
                     onLoadMoreReplies(comment)
@@ -280,6 +294,7 @@ private fun ReplyThread(
     onSeekMs: (Long) -> Unit,
     onAuthorClick: (String) -> Unit,
     onAvatarClick: (String) -> Unit,
+    saves: CommentSaves? = null,
     onLoadMore: () -> Unit,
 ) {
     val lineColor = MaterialTheme.colorScheme.outlineVariant
@@ -304,6 +319,7 @@ private fun ReplyThread(
                         onAuthorClick = onAuthorClick,
                         onAvatarClick = onAvatarClick,
                         tint = tint,
+                        saves = saves,
                     )
                     if (node.children.isNotEmpty()) {
                         ReplyThread(
@@ -314,6 +330,7 @@ private fun ReplyThread(
                             onSeekMs = onSeekMs,
                             onAuthorClick = onAuthorClick,
                             onAvatarClick = onAvatarClick,
+                            saves = saves,
                             onLoadMore = onLoadMore,
                         )
                     }
@@ -515,34 +532,23 @@ private fun CommentAuthorName(
 }
 
 /**
- * The like count, and the heart the creator left on this comment.
- *
- * The thumbs-down and reply icons that used to sit here were decoration: neither was clickable,
- * and neither has an action this app can perform without a signed-in session.
+ * The like count, and the heart the creator left on this comment. With [saves] the thumb keeps the
+ * comment on this device; the count stays YouTube's own, since YouTube is never told.
  */
 @Composable
 internal fun CommentEngagementRow(
     comment: Comment,
     modifier: Modifier = Modifier,
+    saves: CommentSaves? = null,
 ) {
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
-        Icon(
-            imageVector = Icons.Outlined.ThumbUp,
-            contentDescription = stringResource(R.string.like),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(14.dp),
-        )
-        val likeText = comment.likeCountText.takeIf { it.isNotBlank() } ?: comment.likeCount.takeIf { it > 0 }?.let(::formatLikeCount)
-        if (likeText != null) {
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = likeText,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+        if (saves == null) {
+            CommentLikes(comment = comment, saved = false, iconDescription = stringResource(R.string.like))
+        } else {
+            CommentSaveToggle(comment = comment, saves = saves)
         }
         if (comment.isHearted) {
-            Spacer(modifier = Modifier.width(14.dp))
+            Spacer(modifier = Modifier.width(if (saves == null) HeartGap else HeartGap - SaveTogglePadding))
             Icon(
                 imageVector = Icons.Filled.Favorite,
                 contentDescription = comment.heartedByText ?: stringResource(R.string.comment_hearted_by_creator),
@@ -550,5 +556,54 @@ internal fun CommentEngagementRow(
                 modifier = Modifier.size(14.dp),
             )
         }
+    }
+}
+
+private val HeartGap = 14.dp
+private val SaveTogglePadding = 8.dp
+
+/** The thumb and its count as one switch, drawn where the plain pair sits: its padding reaches back over the start edge. */
+@Composable
+private fun CommentSaveToggle(
+    comment: Comment,
+    saves: CommentSaves,
+) {
+    val haptics = LocalHapticFeedback.current
+    val saved = saves.isSaved(comment.id)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier =
+            Modifier
+                .offset(x = -SaveTogglePadding)
+                .clip(CircleShape)
+                .toggleable(value = saved, role = Role.Checkbox) { save ->
+                    haptics.performHapticFeedback(if (save) HapticFeedbackType.ToggleOn else HapticFeedbackType.ToggleOff)
+                    saves.onToggle(comment)
+                }.padding(horizontal = SaveTogglePadding, vertical = 6.dp),
+    ) {
+        CommentLikes(comment = comment, saved = saved, iconDescription = stringResource(R.string.save_comment))
+    }
+}
+
+@Composable
+private fun CommentLikes(
+    comment: Comment,
+    saved: Boolean,
+    iconDescription: String,
+) {
+    Icon(
+        imageVector = if (saved) Icons.Filled.ThumbUp else Icons.Outlined.ThumbUp,
+        contentDescription = iconDescription,
+        tint = if (saved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.size(14.dp),
+    )
+    val likeText = comment.likeCountText.takeIf { it.isNotBlank() } ?: comment.likeCount.takeIf { it > 0 }?.let(::formatLikeCount)
+    if (likeText != null) {
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = likeText,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }

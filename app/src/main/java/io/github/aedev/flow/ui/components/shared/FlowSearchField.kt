@@ -268,7 +268,7 @@ internal class QueryEchoFilter {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ReleaseFocusWhenKeyboardCloses() {
+internal fun ReleaseFocusWhenKeyboardCloses() {
     val imeVisible = WindowInsets.isImeVisible
     val focusManager = LocalFocusManager.current
     LaunchedEffect(imeVisible) { if (!imeVisible) focusManager.clearFocus() }

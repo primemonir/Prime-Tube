@@ -20,10 +20,14 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
+import io.github.aedev.flow.applock.AppLock
+import io.github.aedev.flow.applock.hideFromRecentsWhenAsked
+import io.github.aedev.flow.data.account.AccountIdentity
 import io.github.aedev.flow.data.local.AppFontPreferences
 import io.github.aedev.flow.data.local.LocalDataManager
 import io.github.aedev.flow.data.playlist.PlaylistTransfer
 import io.github.aedev.flow.data.recommendation.FlowNeuroEngine
+import io.github.aedev.flow.data.contentfilter.aislist.AiListRepository
 import io.github.aedev.flow.data.repository.DeArrowRepository
 import io.github.aedev.flow.data.repository.OriginalTitleRepository
 import io.github.aedev.flow.discord.DiscordPresenceRuntime
@@ -39,6 +43,10 @@ import io.github.aedev.flow.player.PictureInPictureHelper
 import io.github.aedev.flow.player.PipQueueNavigation
 import io.github.aedev.flow.sync2.service.LinkedSyncWorker
 import io.github.aedev.flow.ui.IncomingIntents
+import io.github.aedev.flow.ui.components.profiles.AccountPrompts
+import io.github.aedev.flow.ui.components.shared.LocalOwnChannelId
+import io.github.aedev.flow.ui.components.videoplayer.sheet.LiveChatAccount
+import io.github.aedev.flow.ui.components.videoplayer.sheet.LocalLiveChatAccount
 import io.github.aedev.flow.ui.IncomingLinks
 import io.github.aedev.flow.ui.startup.FlowRoot
 import io.github.aedev.flow.ui.startup.SplashController
@@ -52,6 +60,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import java.util.Optional
 import javax.inject.Inject
 
 private const val PORTRAIT_REEL_ASPECT_RATIO = 9f / 16f
@@ -65,6 +74,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var deArrow: DeArrowRepository
+
+    @Inject
+    lateinit var aiList: AiListRepository
 
     @Inject
     lateinit var lifecyclePlaybackPreferences: LifecyclePlaybackPreferences
@@ -89,6 +101,18 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var nowPlayingWidgetPublisher: dagger.Lazy<io.github.aedev.flow.widget.nowplaying.NowPlayingWidgetPublisher>
+
+    @Inject
+    lateinit var accountIdentity: Optional<AccountIdentity>
+
+    @Inject
+    lateinit var accountPrompts: Optional<AccountPrompts>
+
+    @Inject
+    lateinit var liveChatAccount: Optional<LiveChatAccount>
+
+    @Inject
+    lateinit var appLock: AppLock
 
     private val incomingIntents by lazy { IncomingIntents(this, links, playlistTransfer) }
 
@@ -186,22 +210,33 @@ class MainActivity : ComponentActivity() {
             nowPlayingWidgetPublisher.get().repairStalePlayback()
         }
 
+        hideFromRecentsWhenAsked(appLock)
         incomingIntents.handle(intent, isRestoringState = savedInstanceState != null)
 
         // Read now, alongside the rest of startup, so the theme is usually known by the first composition.
         val storedTheme = MutableStateFlow<ThemeSettings?>(null)
         lifecycleScope.launch { dataManager.themeSettings(appFontPreferences).collect { storedTheme.value = it } }
 
+        val ownChannelId = accountIdentity.orElse(null)?.ownChannelId ?: flowOf(null)
         setContent {
-            FlowRoot(
-                storedTheme = storedTheme,
-                links = links,
-                splashController = splashController,
-                originalTitles = originalTitles,
-                deArrow = deArrow,
-                appIconController = appIconController,
-                onUiRoot = { cachedAppUiRoot = it },
-            )
+            val ownChannel by ownChannelId.collectAsState(initial = null)
+            CompositionLocalProvider(
+                LocalLiveChatAccount provides liveChatAccount.orElse(null),
+                LocalOwnChannelId provides ownChannel,
+            ) {
+                FlowRoot(
+                    storedTheme = storedTheme,
+                    links = links,
+                    splashController = splashController,
+                    originalTitles = originalTitles,
+                    deArrow = deArrow,
+                    aiList = aiList,
+                    appIconController = appIconController,
+                    onUiRoot = { cachedAppUiRoot = it },
+                    accountPrompts = accountPrompts.orElse(null),
+                    appLock = appLock,
+                )
+            }
         }
     }
 

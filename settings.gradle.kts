@@ -18,3 +18,5 @@ dependencyResolutionManagement {
 rootProject.name = "PrimeTube"
 include(":app")
 include(":benchmark")
+include(":auth:core")
+include(":auth:android")

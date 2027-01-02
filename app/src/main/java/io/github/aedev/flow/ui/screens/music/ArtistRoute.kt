@@ -7,8 +7,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import io.github.aedev.flow.data.contentfilter.aislist.AiVerdict
 import io.github.aedev.flow.data.music.model.MusicTrack
 
 /** The artist page for [channelId] through its loading and error states, as every shell opens it. */
@@ -41,8 +43,21 @@ internal fun ArtistRoute(
         )
     } else {
         uiState.artistDetails?.let { details ->
+            val aiMatcher by musicViewModel.aiMatcher.collectAsState()
+            val aiNotice =
+                remember(aiMatcher, details.channelId) {
+                    val verdict = aiMatcher.artistVerdict(details.channelId)
+                    when {
+                        verdict == AiVerdict.NONE -> null
+                        aiMatcher.isOnMusicList(details.channelId) -> ArtistAiNotice.MUSIC_LIST
+                        verdict == AiVerdict.BLOCK -> ArtistAiNotice.CHANNEL_BLOCK_LIST
+                        else -> ArtistAiNotice.CHANNEL_WARN_LIST
+                    }
+                }
             ArtistPage(
                 artistDetails = details,
+                aiNotice = aiNotice,
+                onShowAiArtist = { musicViewModel.showAiArtist(details) },
                 downloadedTrackIds = uiState.downloadedTrackIds,
                 insights = uiState.artistInsights,
                 knownRelatedArtistIds = uiState.knownRelatedArtistIds,

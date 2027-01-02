@@ -42,13 +42,15 @@ internal class TvPlayerInput(
         repeatCount: Int,
     ): Boolean {
         TvPlayerKeyMapper.map(keyCode)?.let {
-            perform(it, repeatCount)
+            // A held Space or play key would flicker between play and pause.
+            if (it != TvPlayerAction.TOGGLE_PLAYBACK || repeatCount == 0) perform(it, repeatCount)
             return true
         }
+        val mode = overlayMode()
         val action =
             when {
-                overlayMode() == TvOverlayMode.PANEL -> null
-                overlayMode() == TvOverlayMode.HIDDEN -> TvPlayerKeyMapper.mapDpadWhenControlsHidden(keyCode)
+                mode == TvOverlayMode.PANEL -> null
+                mode == TvOverlayMode.HIDDEN || mode == TvOverlayMode.SEEK -> TvPlayerKeyMapper.mapDpadWhenControlsHidden(keyCode)
                 seekBarFocused() -> TvPlayerKeyMapper.mapDpadWhenSeekBarFocused(keyCode)
                 else -> null
             }
@@ -61,3 +63,13 @@ internal class TvPlayerInput(
         return true
     }
 }
+
+/**
+ * The mode the remote's keys follow. The autoplay countdown and a load error hold their own buttons, so
+ * like a panel they leave the D-pad to Compose focus; otherwise OK would toggle playback behind them (#2189).
+ */
+internal fun tvPlayerInputMode(
+    overlayMode: TvOverlayMode,
+    countdownActive: Boolean,
+    errorShown: Boolean,
+): TvOverlayMode = if (countdownActive || errorShown) TvOverlayMode.PANEL else overlayMode

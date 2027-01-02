@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.model.Comment
 import io.github.aedev.flow.data.model.distinctByNonBlankKey
+import io.github.aedev.flow.ui.components.shared.savedcomments.CommentSaves
 
 @Composable
 fun FlowCommentsList(
@@ -53,9 +54,12 @@ fun FlowCommentsList(
     contentPadding: PaddingValues = PaddingValues(bottom = 32.dp),
     tint: MediaArtworkTint? = null,
     timedFollow: CommentsTimedFollow? = null,
+    saves: CommentSaves? = null,
 ) {
     val latestOnLoadMore by rememberUpdatedState(onLoadMore)
     val timed = selectedFilter == CommentSortFilter.TIMED
+    // Saved comments are read from this device whole, so what the section is still fetching is not about them.
+    val saved = selectedFilter == CommentSortFilter.SAVED
     val uniqueComments =
         remember(comments) {
             comments.distinctByNonBlankKey(Comment::id)
@@ -85,7 +89,7 @@ fun FlowCommentsList(
         modifier = modifier,
         contentPadding = contentPadding,
     ) {
-        if (isLoading) {
+        if (isLoading && !saved) {
             item(key = "loading") {
                 Column(Modifier.padding(16.dp)) {
                     repeat(6) { CommentSkeleton() }
@@ -101,7 +105,13 @@ fun FlowCommentsList(
                     contentAlignment = Alignment.Center,
                 ) {
                     Text(
-                        stringResource(if (timed) R.string.no_timed_comments else R.string.no_comments_yet),
+                        stringResource(
+                            when {
+                                saved -> R.string.no_saved_comments
+                                timed -> R.string.no_timed_comments
+                                else -> R.string.no_comments_yet
+                            },
+                        ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -117,6 +127,7 @@ fun FlowCommentsList(
                     FlowCommentItem(
                         comment = comment,
                         tint = tint,
+                        saves = saves,
                         onSeekMs = seekAndResume,
                         onLoadReplies = loadRepliesAndPause,
                         onLoadMoreReplies = onLoadMoreReplies,
@@ -130,7 +141,7 @@ fun FlowCommentsList(
                     isLoadingMore -> item(key = "load_more_progress") { CommentsLoadingMoreRow() }
                     hasMore -> item(key = "load_more_button") { CommentsLoadMoreButton(onLoadMore) }
                 }
-            } else if (hasMore) {
+            } else if (hasMore && !saved) {
                 item(key = "load_more_trigger") {
                     LaunchedEffect(comments.size) {
                         latestOnLoadMore()

@@ -8,7 +8,12 @@ import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import dagger.hilt.android.HiltAndroidApp
+import io.github.aedev.flow.applock.AppLock
+import io.github.aedev.flow.data.account.AccountAudio
+import io.github.aedev.flow.data.account.AccountSync
+import io.github.aedev.flow.data.contentfilter.aislist.AiListRepository
 import io.github.aedev.flow.data.local.PlayerPreferences
+import io.github.aedev.flow.data.recommendation.FlowNeuroEngine
 import io.github.aedev.flow.data.local.SubscriptionRepository
 import io.github.aedev.flow.data.profile.ActiveProfile
 import io.github.aedev.flow.data.profile.PendingSlice
@@ -20,7 +25,9 @@ import io.github.aedev.flow.data.profile.ProfileWorkReconciler
 import io.github.aedev.flow.data.repository.NewPipeDownloader
 import io.github.aedev.flow.data.repository.YouTubeRepository
 import io.github.aedev.flow.discord.DiscordPresenceRuntime
+import io.github.aedev.flow.innertube.RequestSigner
 import io.github.aedev.flow.innertube.YouTube
+import io.github.aedev.flow.player.stream.AccountStreams
 import io.github.aedev.flow.network.AppProxyManager
 import io.github.aedev.flow.network.VpnStateMonitor
 import io.github.aedev.flow.notification.AutoBackupWorker
@@ -65,6 +72,7 @@ import org.schabi.newpipe.extractor.localization.ContentCountry
 import org.schabi.newpipe.extractor.services.youtube.extractors.YoutubeStreamExtractor
 import java.security.Security
 import java.util.Locale
+import java.util.Optional
 import javax.inject.Inject
 
 @HiltAndroidApp
@@ -107,6 +115,21 @@ class FlowApplication :
     @Inject
     lateinit var linkedSync: dagger.Lazy<LinkedSync>
 
+    @Inject
+    lateinit var requestSigner: Optional<RequestSigner>
+
+    @Inject
+    lateinit var accountSync: Optional<AccountSync>
+
+    @Inject
+    lateinit var accountAudio: Optional<AccountAudio>
+
+    @Inject
+    lateinit var appLock: AppLock
+
+    @Inject
+    lateinit var aiList: AiListRepository
+
     override fun newImageLoader(context: PlatformContext): ImageLoader = imageLoader
 
     companion object {
@@ -130,6 +153,10 @@ class FlowApplication :
         io.github.aedev.flow.adminbridge.PrimeTubeFirebase.refreshMaintenanceAdminClaim(this)
         linkedForeground.install()
         breakReminderTimer.install()
+        YouTube.requestSigner = requestSigner.orElse(null)
+        AccountStreams.source = accountAudio.orElse(null)
+        accountSync.ifPresent(AccountSync::install)
+        appLock.install()
         YouTube.cacheDirectory = cacheDir.resolve("innertube_http_cache")
 
         DiscordPresenceRuntime.initialize(this, okHttpClient)
@@ -191,6 +218,9 @@ class FlowApplication :
             PendingSlice.await()
             if (linkedProfiles.get().catchingUp()) linkedSync.get().syncNow()
         }
+        // AI list filter: off by default, so this only wires the matcher; nothing is fetched or
+        // scheduled until the viewer turns a switch on in Settings > Integrations.
+        FlowNeuroEngine.getInstance(this).aiListMatcher = aiList::currentMatcher
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             launch { profileWorkReconciler.reconcile() }
             launch { AutoBackupWorker.keepScheduled(this@FlowApplication) }

@@ -305,6 +305,12 @@ object PipePipeNsigDecoder {
      * @param playerId the player the signatures were issued for. Defaults to the decoder's latest,
      *   which is only right for a request that sent [signatureTimestamp].
      */
+    /** Solves every distinct `n` in [params]; unsolved ones are absent. */
+    suspend fun decodeNParams(
+        params: Collection<String>,
+        @Suppress("UNUSED_PARAMETER") playerId: String? = null,
+    ): Map<String, String> = params.distinct().mapNotNull { n -> decodeN(n)?.let { n to it } }.toMap()
+
     suspend fun decodeSignatures(
         signatures: Collection<String>,
         playerId: String? = null,

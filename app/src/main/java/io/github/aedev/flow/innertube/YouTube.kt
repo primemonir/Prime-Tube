@@ -54,6 +54,8 @@ import io.github.aedev.flow.innertube.pages.ChartsPage
 import io.github.aedev.flow.innertube.pages.ExplorePage
 import io.github.aedev.flow.innertube.pages.HistoryPage
 import io.github.aedev.flow.innertube.pages.HomePage
+import io.github.aedev.flow.innertube.pages.WebGridPage
+import io.github.aedev.flow.innertube.pages.toWebGridPage
 import io.github.aedev.flow.innertube.pages.LibraryContinuationPage
 import io.github.aedev.flow.innertube.pages.LibraryPage
 import io.github.aedev.flow.innertube.pages.MoodAndGenres
@@ -103,6 +105,7 @@ import io.github.aedev.flow.innertube.pages.reel.toReelOverlay
 import io.github.aedev.flow.innertube.pages.reel.toReelSequencePage
 import io.github.aedev.flow.innertube.pages.renderer.CommunityCommentsPage
 import io.github.aedev.flow.innertube.pages.renderer.CommunityPostsPage
+import io.github.aedev.flow.innertube.pages.renderer.SinglePostPage
 import io.github.aedev.flow.innertube.pages.renderer.FeedItemOwner
 import io.github.aedev.flow.innertube.pages.renderer.FeedShelf
 import io.github.aedev.flow.innertube.pages.renderer.collaboratorDialog
@@ -158,6 +161,7 @@ object YouTube {
     private const val CHANNEL_VIDEOS_PARAMS = "EgZ2aWRlb3PyBgQKAjoA"
     private const val CHANNEL_LIVE_PARAMS = "EgdzdHJlYW1z8gYECgJ6AA%3D%3D"
     private const val CHANNEL_POSTS_PARAMS = "EgVwb3N0c_IGBAoCSgA="
+    private const val POST_DETAIL_BROWSE_ID = "FEpost_detail"
     private const val CHANNEL_SHORTS_PARAMS = "EgZzaG9ydHPyBgUKA5oBAA=="
 
     /** The playlist header menu's "Show unavailable videos" view, which lists a Shorts grid in full. */
@@ -213,6 +217,32 @@ object YouTube {
         get() = innerTube.useLoginForBrowse
         set(value) {
             innerTube.useLoginForBrowse = value
+        }
+
+    fun hasAccount(): Boolean = innerTube.requestSigner?.hasAccount() == true
+
+    var requestSigner: RequestSigner?
+        get() = innerTube.requestSigner
+        set(value) {
+            innerTube.requestSigner = value
+        }
+
+    /** The live version of [client] where Prime Tube tracks one; otherwise [client] as pinned. */
+    suspend fun liveWebClient(client: YouTubeClient): YouTubeClient =
+        if (client.clientName == WEB.clientName) currentWebClient() else client
+
+    fun currentWebClient(client: YouTubeClient): YouTubeClient = client
+
+    /** A main-site grid feed such as a browse id's videos, then its continuations; [personal] asks for the account's. */
+    suspend fun webGridBrowse(
+        browseId: String?,
+        continuation: String? = null,
+        personal: Boolean = false,
+        onBody: (kotlinx.serialization.json.JsonElement) -> Unit = {},
+    ): Result<WebGridPage> =
+        runCatching {
+            val response = innerTube.webGridBrowse(currentWebClient(), browseId, continuation, personal)
+            kotlinx.serialization.json.Json.parseToJsonElement(response.bodyAsText()).also(onBody).toWebGridPage()
         }
 
     suspend fun searchSuggestions(query: String): Result<SearchSuggestions> =
@@ -830,17 +860,48 @@ object YouTube {
     suspend fun communityPostComments(
         postId: String,
         params: String?,
-    ): Result<CommunityCommentsPage> =
+    ): Result<CommunityCommentsPage> = runCatching { commentsFrom(communityPostCommentsPage(postId = postId, params = params)) }
+
+    /** The comments of a post whose page [detail] is already in hand, as [communityPost] returns it. */
+    suspend fun communityPostComments(detail: CommunityCommentsPage): Result<CommunityCommentsPage> = runCatching { commentsFrom(detail) }
+
+    /** A post's page often holds only the token for its comments; the first page of them is behind it. */
+    private suspend fun commentsFrom(initial: CommunityCommentsPage): CommunityCommentsPage {
+        val continuation = initial.continuation
+        if (initial.comments.isNotEmpty() || continuation == null) return initial
+        val commentsPage = communityPostCommentsPage(continuation = continuation)
+        return commentsPage.copy(
+            commentCountText = commentsPage.commentCountText ?: initial.commentCountText,
+            sortOptions = commentsPage.sortOptions.ifEmpty { initial.sortOptions },
+        )
+    }
+
+    /**
+     * One post from its `/post/` link. Its FEpost_detail page answers only to the params
+     * resolve_url gives the link, and holds the post and the first token of its comments.
+     */
+    suspend fun communityPost(postId: String): Result<SinglePostPage> =
         runCatching {
-            val initial = communityPostCommentsPage(postId = postId, params = params)
-            if (initial.comments.isNotEmpty() || initial.continuation == null) {
-                initial
-            } else {
-                val commentsPage = communityPostCommentsPage(continuation = initial.continuation)
-                commentsPage.copy(
-                    commentCountText = commentsPage.commentCountText ?: initial.commentCountText,
+            val params =
+                innerTube
+                    .resolveUrl(WEB, "https://www.youtube.com/post/$postId")
+                    .body<ResolveUrlResponse>()
+                    .endpoint
+                    ?.browseEndpoint
+                    ?.takeIf { it.browseId == POST_DETAIL_BROWSE_ID }
+                    ?.params
+                    ?: error("No post behind $postId")
+            val page =
+                Json.parseToJsonElement(
+                    innerTube.postCommentsBrowse(currentWebClient(), params = params).bodyAsText(),
                 )
-            }
+            val post =
+                page.toCommunityPostsPage(fallbackAuthorName = "", fallbackAuthorAvatarUrl = "").posts.firstOrNull()
+                    ?: error("No post in the page of $postId")
+            SinglePostPage(
+                post = post.copy(commentEndpointParams = post.commentEndpointParams ?: params),
+                comments = page.toCommunityCommentsPage(),
+            )
         }
 
     suspend fun communityPostCommentsContinuation(continuation: String): Result<CommunityCommentsPage> =
@@ -1882,13 +1943,14 @@ object YouTube {
         continuation: String? = null,
         browseId: String = "FEmusic_home",
         params: String? = null,
+        personal: Boolean = false,
     ): Result<HomePage> =
         runCatching {
             if (continuation != null) {
-                return@runCatching homeContinuation(continuation).getOrThrow()
+                return@runCatching homeContinuation(continuation, personal).getOrThrow()
             }
 
-            val response = innerTube.browse(WEB_REMIX, browseId = browseId, params = params).body<BrowseResponse>()
+            val response = innerTube.browse(WEB_REMIX, browseId = browseId, params = params, personal = personal).body<BrowseResponse>()
             val continuation =
                 response.contents
                     ?.singleColumnBrowseResultsRenderer
@@ -1922,10 +1984,13 @@ object YouTube {
             HomePage(chips, sections, continuation)
         }
 
-    private suspend fun homeContinuation(continuation: String): Result<HomePage> =
+    private suspend fun homeContinuation(
+        continuation: String,
+        personal: Boolean = false,
+    ): Result<HomePage> =
         runCatching {
             val response =
-                innerTube.browse(WEB_REMIX, continuation = continuation).body<BrowseResponse>()
+                innerTube.browse(WEB_REMIX, continuation = continuation, personal = personal, continuationOf = "FEmusic_home").body<BrowseResponse>()
             val continuation =
                 response.continuationContents
                     ?.sectionListContinuation
@@ -2836,7 +2901,13 @@ object YouTube {
     private suspend fun reelSequence(
         client: YouTubeClient,
         sequenceParams: String,
-    ): ReelSequencePage = innerTube.reel(client = client, sequenceParams = sequenceParams).body<JsonObject>().toReelSequencePage()
+        personal: Boolean = false,
+    ): ReelSequencePage =
+        innerTube.reel(client = client, sequenceParams = sequenceParams, personal = personal).body<JsonObject>().toReelSequencePage()
+
+    /** One page of the signed-in account's own reel feed, read as the account on the web client. */
+    suspend fun personalShorts(sequenceParams: String? = null): Result<ReelSequencePage> =
+        runCatching { reelSequence(currentWebClient(), sequenceParams ?: ReelParams.INITIAL_SEQUENCE, personal = true) }
 
     /** The reels that follow [videoId]. The response never contains the seed itself. */
     suspend fun shortsFromVideo(videoId: String): Result<ReelSequencePage> = shorts(ReelParams.seedSequenceParams(videoId))

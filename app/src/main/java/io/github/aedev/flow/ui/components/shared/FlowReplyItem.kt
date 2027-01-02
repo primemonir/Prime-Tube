@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.model.Comment
+import io.github.aedev.flow.ui.components.shared.savedcomments.CommentSaves
 import io.github.aedev.flow.utils.formatLikeCount
 import io.github.aedev.flow.utils.formatRichText
 
@@ -49,6 +50,7 @@ fun FlowReplyItem(
     onAuthorClick: (String) -> Unit = {},
     onAvatarClick: (String) -> Unit = {},
     tint: MediaArtworkTint? = null,
+    saves: CommentSaves? = null,
 ) {
     val uriHandler = LocalUriHandler.current
     val accent = tint?.accent ?: MaterialTheme.colorScheme.primary
@@ -128,10 +130,14 @@ fun FlowReplyItem(
                 )
             }
 
-            Spacer(modifier = Modifier.height(4.dp))
+            reply.image?.let { image ->
+                Spacer(modifier = Modifier.height(8.dp))
+                FlowCommentImage(image = image)
+            }
 
-            // Action Bar (Minimal for replies)
-            CommentEngagementRow(comment = reply)
+            if (saves == null) Spacer(modifier = Modifier.height(4.dp))
+
+            CommentEngagementRow(comment = reply, saves = saves)
         }
     }
 }

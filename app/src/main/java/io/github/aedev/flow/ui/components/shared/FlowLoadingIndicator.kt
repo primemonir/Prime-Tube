@@ -14,6 +14,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 /**
@@ -44,6 +45,17 @@ fun FlowFeedProgress(modifier: Modifier = Modifier) {
                 .padding(vertical = 24.dp),
         contentAlignment = Alignment.Center,
     ) {
+        PrimeLoaderMark(size = 40.dp)
+    }
+}
+
+/** Inline spinner; Prime Tube keeps its own loader mark here. */
+@Composable
+fun FlowSpinner(
+    modifier: Modifier = Modifier,
+    @Suppress("UNUSED_PARAMETER") color: Color = Color.Unspecified,
+) {
+    Box(modifier = modifier, contentAlignment = Alignment.Center) {
         PrimeLoaderMark(size = 40.dp)
     }
 }

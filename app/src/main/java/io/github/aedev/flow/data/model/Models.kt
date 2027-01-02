@@ -49,6 +49,9 @@ data class Video(
     // Transient: when this video was added to the playlist currently being viewed. Not persisted
     // on the video row — populated only by playlist-scoped queries.
     val addedAtInPlaylist: Long? = null,
+    // "@Name" or "/@Name" as YouTube sends it, in memory only. Nullable because LocalDataManager still
+    // reads videos through Gson, which skips Kotlin defaults and would leave a non-null field null.
+    val channelHandle: String? = null,
 )
 
 data class Channel(
@@ -98,6 +101,15 @@ data class Comment(
     val isVerified: Boolean = false,
     val isCreator: Boolean = false,
     val isArtist: Boolean = false,
+    val image: CommentImage? = null,
+    val heartAction: String? = null,
+    val unheartAction: String? = null,
+    /** What YouTube's menu on this comment lets the signed-in viewer do, such as pin or delete. */
+    val menuActions: List<CommentMenuAction> = emptyList(),
+    /** Written by the signed-in viewer. */
+    val isOwn: Boolean = false,
+    /** A page of [replies] is on its way. In memory only. */
+    val isLoadingReplies: Boolean = false,
 )
 
 enum class SearchFilter {
@@ -106,3 +118,26 @@ enum class SearchFilter {
     CHANNELS,
     PLAYLISTS,
 }
+
+/** What a [CommentMenuAction] does to the comment, so the list can show it at once. */
+enum class CommentMenuKind { PIN, UNPIN, DELETE, HIDE_AUTHOR, EDIT, OTHER }
+
+/** One entry of YouTube's menu on a comment, in YouTube's words, with the question it asks first if any. */
+data class CommentMenuAction(
+    val label: String,
+    val kind: CommentMenuKind,
+    val action: String,
+    val confirm: CommentMenuConfirm? = null,
+    val edit: CommentEditText? = null,
+)
+
+data class CommentEditText(val text: String, val isReply: Boolean)
+
+/** A GIF or picture attached to a comment, with the size YouTube gives for it. */
+data class CommentImage(
+    val url: String,
+    val width: Int,
+    val height: Int,
+)
+
+data class CommentMenuConfirm(val title: String?, val message: String?, val confirmLabel: String?)

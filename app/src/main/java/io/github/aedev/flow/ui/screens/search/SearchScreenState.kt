@@ -49,7 +49,7 @@ class SearchScreenState(
     private val feedColumnsState: State<HomeFeedColumns>,
     private val deepFlowState: State<DeepFlowState>,
     private val setDeepFlow: suspend (Boolean) -> Unit,
-    private val fetchSuggestions: suspend (String) -> List<SearchSuggestion>,
+    private val fetchSuggestions: suspend (String) -> List<SearchSuggestion>?,
     private val onHistoryCleared: () -> Unit = {},
 ) {
     var suggestions by mutableStateOf<List<SearchSuggestion>>(emptyList())
@@ -109,9 +109,10 @@ class SearchScreenState(
     }
 
     internal suspend fun refreshSuggestions(typed: String) {
+        // A failed request keeps the rows on screen rather than blanking them mid-type.
         suggestions =
             if (suggestionsEnabledState.value && typed.trim().length >= MIN_SUGGESTION_LENGTH) {
-                fetchSuggestions(typed.trim())
+                fetchSuggestions(typed.trim()) ?: suggestions
             } else {
                 emptyList()
             }

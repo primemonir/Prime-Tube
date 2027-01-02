@@ -31,4 +31,6 @@ class PrivacyGate internal constructor(
 
     /** Searches stay out of history during Deep Flow, whatever the watch history switch says. */
     suspend fun allowsSearchHistory(): Boolean = !deepFlowActive()
+
+    suspend fun allowsListeningHistory(): Boolean = !deepFlowActive() && !watchHistoryPaused()
 }

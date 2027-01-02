@@ -20,6 +20,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
@@ -32,6 +35,7 @@ import io.github.aedev.flow.data.model.Comment
 import io.github.aedev.flow.ui.components.shared.FlowBottomSheet
 import io.github.aedev.flow.ui.components.shared.defaultSheetExpandedHeight
 import io.github.aedev.flow.ui.components.shared.rememberFlowBottomSheetState
+import io.github.aedev.flow.ui.components.shared.savedcomments.CommentSaves
 
 @Composable
 fun FlowCommentsBottomSheet(
@@ -57,6 +61,9 @@ fun FlowCommentsBottomSheet(
     onSheetProgressChange: (Float) -> Unit = {},
     dismissOnOutsideTap: Boolean = false,
     modifier: Modifier = Modifier,
+    videoId: String? = null,
+    saves: CommentSaves? = null,
+    sortNote: String? = null,
 ) {
     val sheetState = rememberFlowBottomSheetState()
     val commentsListState = rememberLazyListState()
@@ -82,6 +89,7 @@ fun FlowCommentsBottomSheet(
             CommentsSheetHeader(
                 selectedFilter = selectedFilter,
                 totalText = totalText,
+                sortNote = sortNote,
                 showTimed = showTimed,
                 timedFollow = timedFollow,
                 onFilterChanged = onFilterChanged,
@@ -105,11 +113,30 @@ fun FlowCommentsBottomSheet(
             hasMore = hasMore,
             tint = tint,
             timedFollow = timedFollow,
+            saves = saves,
             modifier =
                 Modifier
                     .fillMaxWidth()
                     .weight(1f),
         )
+        if (videoId != null) {
+            val commentAccountViewModel: CommentAccountViewModel = hiltViewModel()
+            val account = commentAccountViewModel.account
+            val canComment by (account?.canComment ?: kotlinx.coroutines.flow.MutableStateFlow(false)).collectAsStateWithLifecycle()
+            if (account != null && canComment) {
+                account.Composer(
+                    target = CommentComposerTarget(videoId = videoId),
+                    events =
+                        CommentComposerEvents(
+                            onDone = {},
+                            onPosted = commentAccountViewModel::addPosted,
+                            onEdited = commentAccountViewModel::setText,
+                            onWriting = {},
+                        ),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
     }
 }
 
@@ -118,6 +145,7 @@ fun FlowCommentsBottomSheet(
 private fun CommentsSheetHeader(
     selectedFilter: CommentSortFilter,
     totalText: String?,
+    sortNote: String? = null,
     showTimed: Boolean,
     timedFollow: CommentsTimedFollow?,
     onFilterChanged: (CommentSortFilter) -> Unit,
@@ -173,6 +201,14 @@ private fun CommentsSheetHeader(
                 showTimed = showTimed,
                 modifier = Modifier.padding(top = 2.dp),
             )
+            if (sortNote != null) {
+                Text(
+                    text = sortNote,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp),
+                )
+            }
         }
         if (selectedFilter == CommentSortFilter.TIMED && timedFollow != null) {
             CommentsTimedFollowRow(timedFollow)

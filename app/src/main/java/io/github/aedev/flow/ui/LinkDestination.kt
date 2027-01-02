@@ -56,7 +56,8 @@ private fun videoDestination(link: YouTubeLink.Video): LinkDestination {
 
 private fun pageRoute(link: YouTubeLink): String? =
     when (link) {
-        is YouTubeLink.Video, is YouTubeLink.Short, is YouTubeLink.Search -> null
+        is YouTubeLink.Video, is YouTubeLink.Short, is YouTubeLink.Search, is YouTubeLink.VideoList -> null
+        is YouTubeLink.Post -> communityPostRoute(link.id)
         is YouTubeLink.Playlist -> playlistRoute(link)
         is YouTubeLink.Album -> musicCollectionRoute(link.browseId)
         is YouTubeLink.Channel -> if (link.isMusic) musicArtistRoute(link.id) else youtubeChannelRoute(link.id)

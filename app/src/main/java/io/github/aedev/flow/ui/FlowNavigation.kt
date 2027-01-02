@@ -10,6 +10,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
+import io.github.aedev.flow.data.comments.SavedCommentTargetKind
 import io.github.aedev.flow.data.local.PlaylistRepository
 import io.github.aedev.flow.data.localmedia.LocalMediaIds
 import io.github.aedev.flow.data.localmedia.toMusicTrack
@@ -41,6 +42,7 @@ import io.github.aedev.flow.ui.screens.playlists.PlaylistDetailScreen
 import io.github.aedev.flow.ui.screens.playlists.PlaylistsScreen
 import io.github.aedev.flow.ui.screens.recap.RecapRoutes
 import io.github.aedev.flow.ui.screens.recap.RecapScreen
+import io.github.aedev.flow.ui.screens.savedcomments.toVideo
 import io.github.aedev.flow.ui.screens.recap.story.RecapStoryScreen
 import io.github.aedev.flow.ui.screens.search.SearchScreen
 import io.github.aedev.flow.ui.screens.settings.SettingsHost
@@ -214,6 +216,9 @@ fun NavGraphBuilder.flowAppGraph(
             onNavigateToNotes = {
                 navController.navigate("notes")
             },
+            onNavigateToSavedComments = {
+                navController.navigate("savedComments")
+            },
             onManageData = {
                 navController.navigate("settings")
             },
@@ -261,6 +266,9 @@ fun NavGraphBuilder.flowAppGraph(
             },
             onPlaylistClick = { playlist ->
                 navController.navigate("playlist/${playlist.id}")
+            },
+            onPostClick = { post ->
+                navController.navigate(communityPostRoute(post.id))
             },
             onBack = {
                 // As the opening tab Search has nothing under it, and Home may be hidden (#1697).
@@ -501,6 +509,22 @@ fun NavGraphBuilder.flowAppGraph(
             onPlay = { video, startPositionMs -> playerViewModel.playVideo(video, startPositionMs = startPositionMs) },
         )
     }
+
+    composable("savedComments") {
+        currentRoute.value = "savedComments"
+        io.github.aedev.flow.ui.screens.savedcomments.SavedCommentsScreen(
+            onBackClick = { navController.popBackStack() },
+            onOpen = { target ->
+                if (target.kind == SavedCommentTargetKind.Post) {
+                    navController.navigate(communityPostRoute(target.id))
+                } else {
+                    navController.openVideoOrShorts(target.toVideo(), disableShortsPlayer) { playerViewModel.playVideo(it) }
+                }
+            },
+        )
+    }
+
+    postRoutes(navController, mediaNavigator, currentRoute)
     composable("localMedia") {
         currentRoute.value = "localMedia"
         val musicPlayerViewModel = sharedMusicPlayerViewModel()

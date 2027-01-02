@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.R
+import io.github.aedev.flow.data.contentfilter.aislist.AiListRepository
 import io.github.aedev.flow.data.local.PrivacyGate
 import io.github.aedev.flow.data.local.SearchHistoryItem
 import io.github.aedev.flow.data.local.SearchHistoryRepository
@@ -41,6 +42,7 @@ class MusicSearchViewModel
         private val searchHistory: SearchHistoryRepository,
         private val privacyGate: PrivacyGate,
         @ApplicationContext private val context: Context,
+        private val aiList: AiListRepository,
     ) : ViewModel() {
         private val _query = MutableStateFlow("")
         val query: StateFlow<String> = _query.asStateFlow()
@@ -57,7 +59,10 @@ class MusicSearchViewModel
 
         // One result request at a time: an answer for an older query or chip must not land over a newer one.
         private var resultsJob: Job? = null
-        val uiState: StateFlow<MusicSearchUiState> = _uiState.asStateFlow()
+        val uiState: StateFlow<MusicSearchUiState> =
+            combine(_uiState, aiList.matcher) { state, ai -> state.withoutAiMusic(ai) }
+                .flowOn(PerformanceDispatcher.parsing)
+                .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), _uiState.value)
 
         init {
             // Handle search suggestions with debounce
@@ -83,6 +88,7 @@ class MusicSearchViewModel
 
         fun onQueryChange(newQuery: String) {
             _query.value = newQuery
+            _uiState.update { it.copy(isTyping = true) }
             if (newQuery.isBlank()) {
                 _uiState.update { it.copy(suggestions = emptyList(), recommendedItems = emptyList()) }
             }
@@ -119,6 +125,11 @@ class MusicSearchViewModel
         /**
          *  PERFORMANCE OPTIMIZED: Perform search with timeout protection
          */
+        /** Back from editing the query to the results already shown. */
+        fun returnToResults() {
+            _uiState.update { it.copy(isTyping = false, suggestions = emptyList()) }
+        }
+
         fun performSearch(
             q: String = _query.value,
             type: SearchType = SearchType.TEXT,
@@ -126,6 +137,7 @@ class MusicSearchViewModel
             if (q.isBlank()) return
 
             _query.value = q
+            _uiState.update { it.copy(isTyping = false) }
             viewModelScope.launch {
                 if (privacyGate.allowsSearchHistory()) {
                     searchHistory.saveSearchQuery(q.trim(), type, SearchHistoryScope.MUSIC)
@@ -296,6 +308,7 @@ data class MusicSearchUiState(
     val activeFilter: SearchFilter? = null,
     val isLoading: Boolean = false,
     val isSearching: Boolean = false,
+    val isTyping: Boolean = false,
     val error: String? = null,
     val continuation: String? = null,
     val isMoreLoading: Boolean = false,

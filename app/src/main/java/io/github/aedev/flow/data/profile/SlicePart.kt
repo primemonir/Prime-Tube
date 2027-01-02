@@ -44,6 +44,7 @@ internal fun BackupData.seedFor(parts: Set<SlicePart>): BackupData {
         videos = null,
         subscriptionGroups = subscriptionGroups.takeIf { SlicePart.SUBSCRIPTIONS in parts },
         notes = null,
+        savedComments = null,
         likedVideos = null,
         contentPreferences = contentPreferences.takeIf { SlicePart.RECOMMENDATIONS in parts },
         settings = settings.copy(booleans = settings.booleans + (ONBOARDING_DONE to (SlicePart.RECOMMENDATIONS in parts))),

@@ -38,6 +38,8 @@ import java.util.*
 import kotlin.io.encoding.Base64
 
 private const val TAG = "InnerTube"
+private const val MAIN_SITE_HOST = "www.youtube.com"
+private const val MUSIC_HOST = "music.youtube.com"
 
 /**
  * Provide access to InnerTube endpoints.
@@ -99,6 +101,41 @@ class InnerTube {
         }
 
     var useLoginForBrowse: Boolean = false
+
+    /** Set once at start by builds that can sign in; null everywhere else. */
+    var requestSigner: RequestSigner? = null
+
+    private fun credentialsFor(
+        client: YouTubeClient,
+        host: String,
+        endpoint: String,
+        browseId: String? = null,
+        personal: Boolean = false,
+        ageGate: Boolean = false,
+    ): RequestCredentials? = requestSigner?.sign(SignableCall(client.clientName, host, endpoint, browseId, personal, ageGate))
+
+    private fun HttpRequestBuilder.applyCredentials(credentials: RequestCredentials?) {
+        credentials ?: return
+        headers { credentials.headers.forEach { (name, value) -> set(name, value) } }
+    }
+
+    /** Runs a signed request and reports its outcome to the signer, including a rejection. */
+    private suspend inline fun reportingTo(
+        credentials: RequestCredentials?,
+        request: () -> io.ktor.client.statement.HttpResponse,
+    ): io.ktor.client.statement.HttpResponse {
+        val signer = requestSigner
+        if (credentials == null || signer == null) return request()
+        val response =
+            try {
+                request()
+            } catch (error: ResponseException) {
+                signer.onResponse(credentials, error.response.status.value, error.response.headers.getAll(HttpHeaders.SetCookie).orEmpty())
+                throw error
+            }
+        signer.onResponse(credentials, response.status.value, response.headers.getAll(HttpHeaders.SetCookie).orEmpty())
+        return response
+    }
 
     private fun sanitizeLocale(value: YouTubeLocale): YouTubeLocale =
         YouTubeLocale(
@@ -358,29 +395,75 @@ class InnerTube {
 
     private suspend fun webBrowse(
         client: YouTubeClient,
+        browseId: String? = null,
+        personal: Boolean = false,
         body: (String?) -> BrowseBody,
-    ) = mainSitePost(client, "browse", body)
+    ) = mainSitePost(client, "browse", browseId, personal, body)
 
     private suspend inline fun <reified T> mainSitePost(
         client: YouTubeClient,
         path: String,
+        browseId: String? = null,
+        personal: Boolean = false,
         crossinline body: (String?) -> T,
     ) = withRetry {
-        withVisitorDataFallback { requestVisitorData ->
-            httpClient.post("https://www.youtube.com/youtubei/v1/$path") {
-                headers {
-                    append("X-YouTube-Client-Name", client.clientId)
-                    append("X-YouTube-Client-Version", client.clientVersion)
-                    append("X-Origin", YouTubeClient.ORIGIN_YOUTUBE)
-                    append("Referer", YouTubeClient.REFERER_YOUTUBE)
-                    requestVisitorData?.let { append("X-Goog-Visitor-Id", it) }
-                }
-                contentType(ContentType.Application.Json)
-                userAgent(client.userAgent)
-                parameter("prettyPrint", false)
-                setBody(body(requestVisitorData))
+        val credentials = credentialsFor(client, MAIN_SITE_HOST, path, browseId, personal)
+        if (credentials != null) {
+            reportingTo(credentials) { mainSitePostOnce(client, path, credentials.visitorData, credentials, body(credentials.visitorData)) }
+        } else {
+            withVisitorDataFallback { requestVisitorData ->
+                mainSitePostOnce(client, path, requestVisitorData, null, body(requestVisitorData))
             }
         }
+    }
+
+    private suspend inline fun <reified T> mainSitePostOnce(
+        client: YouTubeClient,
+        path: String,
+        requestVisitorData: String?,
+        credentials: RequestCredentials?,
+        body: T,
+    ) = httpClient.post("https://$MAIN_SITE_HOST/youtubei/v1/$path") {
+        headers {
+            append("X-YouTube-Client-Name", client.clientId)
+            append("X-YouTube-Client-Version", client.clientVersion)
+            append("X-Origin", YouTubeClient.ORIGIN_YOUTUBE)
+            append("Referer", YouTubeClient.REFERER_YOUTUBE)
+            requestVisitorData?.let { append("X-Goog-Visitor-Id", it) }
+        }
+        applyCredentials(credentials)
+        contentType(ContentType.Application.Json)
+        userAgent(client.userAgent)
+        parameter("prettyPrint", false)
+        setBody(body)
+    }
+
+    /** A main-site browse page, or with [continuation] its next page; [personal] asks for the account's own. */
+    suspend fun webGridBrowse(
+        client: YouTubeClient,
+        browseId: String?,
+        continuation: String?,
+        personal: Boolean,
+    ) = webBrowse(client, browseId = if (continuation == null) browseId else null, personal = personal) { requestVisitorData ->
+        BrowseBody(
+            context = client.toContext(locale, requestVisitorData, null),
+            browseId = if (continuation == null) browseId else null,
+            params = null,
+            continuation = continuation,
+        )
+    }
+
+    /** The next page of a main-site panel whose continuation service is `/browse`. */
+    suspend fun webBrowseContinuation(
+        client: YouTubeClient,
+        continuation: String,
+    ) = webBrowse(client, browseId = null) { requestVisitorData ->
+        BrowseBody(
+            context = client.toContext(locale, requestVisitorData, null),
+            browseId = null,
+            params = null,
+            continuation = continuation,
+        )
     }
 
     /**
@@ -397,7 +480,7 @@ class InnerTube {
         channelId: String,
         query: String,
         continuation: String? = null,
-    ) = webBrowse(client) { requestVisitorData ->
+    ) = webBrowse(client, browseId = if (continuation == null) channelId else null) { requestVisitorData ->
         BrowseBody(
             context = client.toContext(locale, requestVisitorData, null),
             browseId = if (continuation == null) channelId else null,
@@ -418,7 +501,7 @@ class InnerTube {
         channelId: String? = null,
         params: String? = null,
         continuation: String? = null,
-    ) = webBrowse(client) { requestVisitorData ->
+    ) = webBrowse(client, browseId = if (continuation == null) channelId else null) { requestVisitorData ->
         BrowseBody(
             context = client.toContext(locale, requestVisitorData, null),
             browseId = if (continuation == null) channelId else null,
@@ -626,30 +709,39 @@ class InnerTube {
         continuation: String? = null,
         setLogin: Boolean = false,
         formData: BrowseBody.FormData? = null,
-    ) = withRetry {
-        httpClient.post("browse") {
-            ytClient(client, setLogin = setLogin || useLoginForBrowse)
-            setBody(
-                BrowseBody(
-                    context =
-                        client.toContext(
-                            locale,
-                            visitorData,
-                            if (setLogin || useLoginForBrowse) dataSyncId else null,
+        personal: Boolean = false,
+        continuationOf: String? = null,
+    ): io.ktor.client.statement.HttpResponse {
+        val credentials = credentialsFor(client, MUSIC_HOST, "browse", continuationOf ?: browseId, personal)
+        return withRetry {
+            reportingTo(credentials) {
+                httpClient.post("browse") {
+                    ytClient(client, setLogin = setLogin || useLoginForBrowse)
+                    applyCredentials(credentials)
+                    setBody(
+                        BrowseBody(
+                            context =
+                                client.toContext(
+                                    locale,
+                                    credentials?.visitorData ?: visitorData,
+                                    if (setLogin || useLoginForBrowse) dataSyncId else null,
+                                ),
+                            browseId = browseId,
+                            params = params,
+                            continuation = continuation,
+                            formData = formData,
                         ),
-                    browseId = browseId,
-                    params = params,
-                    continuation = continuation,
-                    formData = formData,
-                ),
-            )
+                    )
+                }
+            }
         }
     }
 
     suspend fun reel(
         client: YouTubeClient,
         sequenceParams: String,
-    ) = mainSitePost(client, "reel/reel_watch_sequence") { requestVisitorData ->
+        personal: Boolean = false,
+    ) = mainSitePost(client, "reel/reel_watch_sequence", personal = personal) { requestVisitorData ->
         ReelBody(
             context = client.toContext(locale, requestVisitorData, null),
             sequenceParams = sequenceParams,
@@ -682,20 +774,26 @@ class InnerTube {
         index: Int?,
         params: String?,
         continuation: String? = null,
-    ) = withRetry {
-        httpClient.post("next") {
-            ytClient(client, setLogin = true)
-            setBody(
-                NextBody(
-                    context = client.toContext(locale, visitorData, dataSyncId),
-                    videoId = videoId,
-                    playlistId = playlistId,
-                    playlistSetVideoId = playlistSetVideoId,
-                    index = index,
-                    params = params,
-                    continuation = continuation,
-                ),
-            )
+    ): io.ktor.client.statement.HttpResponse {
+        val credentials = credentialsFor(client, MUSIC_HOST, "next")
+        return withRetry {
+            reportingTo(credentials) {
+                httpClient.post("next") {
+                    ytClient(client, setLogin = true)
+                    applyCredentials(credentials)
+                    setBody(
+                        NextBody(
+                            context = client.toContext(locale, credentials?.visitorData ?: visitorData, dataSyncId),
+                            videoId = videoId,
+                            playlistId = playlistId,
+                            playlistSetVideoId = playlistSetVideoId,
+                            index = index,
+                            params = params,
+                            continuation = continuation,
+                        ),
+                    )
+                }
+            }
         }
     }
 

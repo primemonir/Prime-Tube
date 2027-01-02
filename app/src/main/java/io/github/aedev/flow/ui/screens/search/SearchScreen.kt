@@ -59,6 +59,7 @@ fun SearchScreen(
     onPlaylistClick: (Playlist) -> Unit,
     onShortsQueue: (ShortsQueueSource) -> Unit,
     onBack: () -> Unit,
+    onPostClick: (io.github.aedev.flow.innertube.pages.renderer.CommunityPost) -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: SearchViewModel = hiltViewModel(),
 ) {
@@ -181,6 +182,7 @@ fun SearchScreen(
                 onPlaylistClick = onPlaylistClick,
                 onShortsQueue = onShortsQueue,
                 dismissKeyboard = state::stopTyping,
+                onPostClick = onPostClick,
             )
         }
     }

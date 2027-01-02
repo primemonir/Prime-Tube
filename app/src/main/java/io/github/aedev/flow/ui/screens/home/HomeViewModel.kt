@@ -8,6 +8,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.R
+import io.github.aedev.flow.data.account.AccountFeeds
 import io.github.aedev.flow.data.engagement.FeedInvalidationBus
 import io.github.aedev.flow.data.feed.FeedPrefetchQueue
 import io.github.aedev.flow.data.feed.FeedPrefetchRequest
@@ -64,6 +65,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.Optional
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
@@ -102,6 +104,7 @@ class HomeViewModel
         private val chipFeeds: HomeChipFeeds,
         private val snapshotRecorder: HomeSnapshotRecorder,
         private val neighbourChannels: NeighbourChannelsRepository,
+        accountFeeds: Optional<AccountFeeds>,
         savedStateHandle: SavedStateHandle,
         @ApplicationContext private val appContext: Context,
     ) : ViewModel() {
@@ -216,12 +219,34 @@ class HomeViewModel
 
         fun enrichChipVideo(video: Video) = chipFeeds.enrichVisible(video)
 
+        private val accountFeed =
+            HomeAccountFeed(
+                scope = viewModelScope,
+                uiState = _uiState,
+                feeds = accountFeeds.orElse(null),
+                source = playerPreferences.homeSource,
+                feedExclusions = ::feedExclusions,
+                watchedVideoIds = { watchedVideoIds.value },
+            )
+
+        /** A message each time the account's feed handed Home back to Prime Tube's own. */
+        internal val accountFeedFallbacks: Flow<Int> = accountFeed.fallbacks
+
         init {
             chipFeeds.attach(
                 scope = viewModelScope,
                 savedState = savedStateHandle,
                 context = ChipFeedContext(::cacheFilters, ::feedExclusions) { watchedVideoIds.value },
             )
+            if (accountFeed.isOffered) {
+                viewModelScope.launch { if (accountFeed.isChosen()) accountFeed.load(::startFlowFeed) else startFlowFeed() }
+                accountFeed.watchChoice(::reloadFeed)
+            } else {
+                startFlowFeed()
+            }
+        }
+
+        private fun startFlowFeed() {
             if (HomeFeedCache.isFresh()) {
                 _uiState.update {
                     it.copy(
@@ -263,7 +288,7 @@ class HomeViewModel
                     _uiState.update { state ->
                         val videos = state.videos.filterWatched(result.watchedVideoIds)
                         val shorts = state.shorts.filterWatched(result.watchedShortIds)
-                        if (videos != state.videos || shorts != state.shorts) {
+                        if (state.isFlowFeed && (videos != state.videos || shorts != state.shorts)) {
                             HomeFeedCache.update(videos, shorts)
                         }
                         state.copy(
@@ -363,6 +388,7 @@ class HomeViewModel
 
         fun onHomeViewportChanged(lastVisibleVideoIndex: Int) {
             this.lastVisibleVideoIndex = lastVisibleVideoIndex
+            if (accountFeed.isActive) return accountFeed.onViewportChanged(lastVisibleVideoIndex)
             val state = _uiState.value
             if (state.pendingFeed != null) {
                 // The held feed is the next page: it was already fetched, so nothing more is.
@@ -464,6 +490,7 @@ class HomeViewModel
 
         /** The viewer's retry after a load-more that failed; the next scroll retries too. */
         fun retryLoadMore() {
+            if (accountFeed.isActive) return accountFeed.retryLoadMore()
             _uiState.update { it.copy(loadMoreFailed = false) }
             startHomePrefetch(homePrefetchQueue.currentRequest(_uiState.value.videos.size))
         }
@@ -1540,7 +1567,7 @@ class HomeViewModel
             }
             // A pull while the cached cards wait on wave 1 asks for them to be replaced after all.
             cachedOnScreenIds = null
-            if (feedJob?.isActive == true) {
+            if (feedJob?.isActive == true || accountFeed.isLoading) {
                 _uiState.update { it.copy(isRefreshing = true) }
                 return
             }
@@ -1582,7 +1609,26 @@ class HomeViewModel
             wave2Job?.cancel()
             HomeFeedCache.clear()
             _uiState.update { it.copy(isRefreshing = true) }
-            loadFlowFeed(forceRefresh = true)
+            loadChosenFeed()
+        }
+
+        /** Prime Tube's own feed, or the account's when the viewer chose it; builds without sign-in only ever have Prime Tube's. */
+        private fun loadChosenFeed() {
+            if (!accountFeed.isOffered) return loadFlowFeed(forceRefresh = true)
+            viewModelScope.launch {
+                if (accountFeed.isChosen()) {
+                    wave2Job?.cancel()
+                    feedJob?.cancel()
+                    subsTopUpJob?.cancel()
+                    channelMemoryJob?.cancel()
+                    visibleMetadataJob?.cancel()
+                    feedGeneration++
+                    accountFeed.load { loadFlowFeed(forceRefresh = true) }
+                } else {
+                    accountFeed.cancel()
+                    loadFlowFeed(forceRefresh = true)
+                }
+            }
         }
 
         /**
@@ -1756,7 +1802,7 @@ class HomeViewModel
             _uiState.update { it.copy(pendingFeed = null) }
             resetHomePrefetch()
             wave2Job?.cancel()
-            loadFlowFeed(forceRefresh = true)
+            loadChosenFeed()
         }
 
         private fun cacheCandidates(
@@ -1885,6 +1931,7 @@ class HomeViewModel
         }
 
         fun recordShelfImpressions(visibleIds: List<String>) {
+            if (accountFeed.isActive) return
             val knownIds = _uiState.value.shorts.mapTo(HashSet()) { it.id }
             val ids = feedImpressionIds(visibleIds, knownIds)
             if (ids.isEmpty()) return
@@ -1893,7 +1940,7 @@ class HomeViewModel
 
         // Viewport impressions: count only items actually scrolled into view.
         fun recordImpressions(visibleKeys: List<String>) {
-            if (visibleKeys.isEmpty()) return
+            if (visibleKeys.isEmpty() || accountFeed.isActive) return
             val knownIds = _uiState.value.videos.mapTo(HashSet()) { it.id }
             val ids = feedImpressionIds(visibleKeys, knownIds)
             if (ids.isEmpty()) return

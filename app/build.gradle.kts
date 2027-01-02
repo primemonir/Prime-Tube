@@ -62,8 +62,8 @@ android {
         applicationId = "app.primetube"
         minSdk = 26
         targetSdk = 36
-        versionCode = 29
-        versionName = "1.0.0"
+        versionCode = 30
+        versionName = "1.0.1"
 
         buildConfigField("int", "NIGHTLY_RUN", "0")
         buildConfigField("String", "APP_LANGUAGE_TAGS", "\"${(listOf("en") + translatedLocaleTags()).joinToString(",")}\"")
@@ -298,6 +298,7 @@ composeCompiler {
 }
 
 dependencies {
+    "githubImplementation"(project(":auth:android"))
     "githubImplementation"(platform(libs.firebase.bom))
     "githubImplementation"(libs.firebase.auth)
     "githubImplementation"(libs.firebase.installations)
@@ -332,6 +333,8 @@ dependencies {
     implementation(libs.androidx.material3.adaptive.navigation)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.process)
+    implementation(libs.androidx.biometric)
+    implementation(libs.androidx.biometric.compose)
 
     // --- Layouts ---
     implementation(libs.androidx.constraintlayout.compose)
@@ -340,6 +343,7 @@ dependencies {
     implementation(libs.coil.compose)
     implementation(libs.compose.reorderable)
     implementation(libs.coil.video)
+    implementation(libs.coil.gif)
     implementation(libs.coil.network.okhttp)
     implementation("androidx.palette:palette-ktx:1.0.0")
 

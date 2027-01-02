@@ -1,6 +1,7 @@
 package io.github.aedev.flow.ui.tv.navigation
 
 import android.net.Uri
+import io.github.aedev.flow.innertube.models.BrowseEndpoint
 import io.github.aedev.flow.innertube.pages.MoodAndGenres
 import io.github.aedev.flow.ui.components.settings.SettingsTarget
 import io.github.aedev.flow.ui.components.shared.MediaKind
@@ -30,6 +31,8 @@ object TvRoutes {
 
     const val HISTORY = "history"
 
+    const val NOTIFICATIONS = "notifications"
+
     const val DOWNLOADS = "downloads"
 
     const val PLAYLISTS_KIND_ARG = "kind"
@@ -57,8 +60,10 @@ object TvRoutes {
     fun musicCollection(collectionId: String): String = "musicCollection/${Uri.encode(collectionId)}"
 
     /** A mood or genre's page, as YouTube Music browses it. */
-    fun musicBrowse(item: MoodAndGenres.Item): String =
-        "youtube_browse/${item.endpoint.browseId}?params=${Uri.encode(item.endpoint.params.orEmpty())}"
+    fun musicBrowse(item: MoodAndGenres.Item): String = musicBrowse(item.endpoint)
+
+    fun musicBrowse(endpoint: BrowseEndpoint): String =
+        "youtube_browse/${endpoint.browseId}?params=${Uri.encode(endpoint.params.orEmpty())}"
 
     /** Everything in one of an artist's sections, the page behind a shelf's "See all". */
     fun artistItems(

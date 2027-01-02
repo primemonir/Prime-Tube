@@ -2,6 +2,7 @@ package io.github.aedev.flow.ui.components.shared
 
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import io.github.aedev.flow.R
 import io.github.aedev.flow.data.model.Comment
@@ -16,6 +17,17 @@ enum class CommentSortFilter(
     NEWEST(R.string.filter_newest),
     OLDEST(R.string.filter_oldest),
     TIMED(R.string.filter_timed),
+    SAVED(R.string.saved),
+    ;
+
+    /** Where this order sits in the section's own sort menu; Oldest, Timed and Saved are not in it. */
+    val menuIndex: Int?
+        get() =
+            when (this) {
+                TOP -> 0
+                NEWEST -> 1
+                OLDEST, TIMED, SAVED -> null
+            }
 }
 
 /**
@@ -30,13 +42,29 @@ fun videoCommentSortFor(
     options: List<VideoCommentSort>,
     filter: CommentSortFilter,
 ): VideoCommentSort? =
-    when (filter) {
-        CommentSortFilter.TOP -> options.getOrNull(0)
-        CommentSortFilter.NEWEST, CommentSortFilter.OLDEST, CommentSortFilter.TIMED -> options.getOrNull(1)
-    }
+    options.getOrNull(filter.menuIndex ?: 1)
 
 /** The orders Timed reads, in the order it reads them: Newest usually has more timestamps per page. */
 fun timedCommentOrders(options: List<VideoCommentSort>): List<VideoCommentSort> = listOfNotNull(options.getOrNull(1), options.getOrNull(0))
+
+/** The line under the chips when Oldest stopped before the oldest comment; null otherwise. */
+@Composable
+fun oldestCommentsNote(
+    filter: CommentSortFilter,
+    capped: Boolean,
+    loaded: Int,
+): String? =
+    if (filter == CommentSortFilter.OLDEST && capped) {
+        pluralStringResource(R.plurals.comments_oldest_capped, loaded, loaded)
+    } else {
+        null
+    }
+
+/** Comments read newest first, turned around in the order they arrived; pinned ones stay on top. */
+fun oldestFirst(comments: List<Comment>): List<Comment> {
+    val (pinned, rest) = comments.partition { it.isPinned }
+    return pinned + rest.asReversed()
+}
 
 /**
  * What a video's comment list shows for the selected chip.
@@ -50,7 +78,7 @@ fun applyVideoCommentFilters(
     durationMs: Long = 0L,
 ): List<Comment> =
     when (filter) {
-        CommentSortFilter.TOP, CommentSortFilter.NEWEST -> comments
+        CommentSortFilter.TOP, CommentSortFilter.NEWEST, CommentSortFilter.SAVED -> comments
         CommentSortFilter.OLDEST -> sortCommentsByFilter(comments, filter)
         CommentSortFilter.TIMED -> timedCommentsInOrder(comments, durationMs)
     }
@@ -83,7 +111,7 @@ fun sortCommentsByFilter(
             CommentSortFilter.TOP -> unpinned.sortedByDescending { it.likeCount }
             CommentSortFilter.NEWEST -> unpinned.sortedBy { relativeTimeToSeconds(it.publishedTime) }
             CommentSortFilter.OLDEST -> unpinned.sortedByDescending { relativeTimeToSeconds(it.publishedTime) }
-            CommentSortFilter.TIMED -> unpinned
+            CommentSortFilter.TIMED, CommentSortFilter.SAVED -> unpinned
         }
     return pinned + sortedUnpinned
 }

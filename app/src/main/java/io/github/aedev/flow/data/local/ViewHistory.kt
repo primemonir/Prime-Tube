@@ -240,6 +240,8 @@ class ViewHistory private constructor(
         dao.insertAll(entities)
     }
 
+    suspend fun oldestTimestamp(): Long? = dao.oldestTimestamp()
+
     suspend fun clearVideoHistory(videoId: String) {
         dao.deleteEntry(videoId)
     }
@@ -396,3 +398,18 @@ data class VideoHistoryEntry(
     val progressPercentage: Float
         get() = if (duration > 0) (position.toFloat() / duration.toFloat()) * 100f else 0f
 }
+
+internal fun VideoHistoryEntry.toEntity() =
+    io.github.aedev.flow.data.local.entity.WatchHistoryEntity(
+        videoId = videoId,
+        position = position,
+        duration = duration,
+        timestamp = timestamp,
+        title = title,
+        thumbnailUrl = ThumbnailUrlResolver.normalizeVideoThumbnail(videoId, thumbnailUrl),
+        channelName = channelName,
+        channelId = channelId,
+        isMusic = isMusic,
+        isShort = isShort,
+        isLocal = isLocal,
+    )

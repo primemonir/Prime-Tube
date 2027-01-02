@@ -7,6 +7,10 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import io.github.aedev.flow.R
+import io.github.aedev.flow.data.account.AccountFeeds
+import io.github.aedev.flow.data.contentfilter.aislist.AiListMatcher
+import io.github.aedev.flow.data.contentfilter.aislist.AiListRepository
+import io.github.aedev.flow.data.contentfilter.aislist.AllowedAiChannel
 import io.github.aedev.flow.data.local.LikedVideosRepository
 import io.github.aedev.flow.data.local.PlayerPreferences
 import io.github.aedev.flow.data.music.DownloadManager
@@ -59,6 +63,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.Optional
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
@@ -77,7 +82,14 @@ class MusicViewModel
         private val playerPreferences: PlayerPreferences,
         private val musicGraph: MusicGraphStore,
         private val dailyMixStore: io.github.aedev.flow.data.recommendation.music.DailyMixStore,
+        accountFeeds: Optional<AccountFeeds>,
+        private val aiList: AiListRepository,
     ) : ViewModel() {
+        private val accountHome =
+            MusicAccountHome(accountFeeds.orElse(null), playerPreferences.musicHomeSource) {
+                musicRecommendationAlgorithm.parseHomeSections(it, withArtists = true)
+            }
+
         companion object {
             /** Route prefix for synthesized Daily Mix playlist pages. */
             const val DAILY_MIX_ID_PREFIX = "daily_mix_"
@@ -104,14 +116,26 @@ class MusicViewModel
             MusicHomeChipFeed(
                 scope = viewModelScope,
                 dispatcher = PerformanceDispatcher.networkIO,
-                loadPage = { chip -> musicRecommendationAlgorithm.loadHomeChipPage(requireNotNull(chip.endpoint)) },
-                loadMorePage = musicRecommendationAlgorithm::loadHomeContinuation,
+                loadPage = { chip ->
+                    if (accountHome.isActive) {
+                        accountHome.chipPage(chip)
+                    } else {
+                        musicRecommendationAlgorithm.loadHomeChipPage(requireNotNull(chip.endpoint))
+                    }
+                },
+                loadMorePage = { continuation ->
+                    if (accountHome.isActive) {
+                        accountHome.nextPage(continuation)
+                    } else {
+                        musicRecommendationAlgorithm.loadHomeContinuation(continuation)
+                    }
+                },
                 prepareSections = { sections -> sections.rankSongShelves { musicBrain.rankTracks(it, "quick_picks") } },
             )
 
         val uiState: StateFlow<MusicUiState> =
-            combine(_uiState, homeChipFeed.page, musicBrain.hiddenArtists) { state, chipPage, hidden ->
-                state.copy(homeChipPage = chipPage).withHiddenArtists(hidden).withUniqueLazyContent()
+            combine(_uiState, homeChipFeed.page, musicBrain.hiddenArtists, aiList.matcher) { state, chipPage, hidden, ai ->
+                state.copy(homeChipPage = chipPage).withHiddenArtists(hidden, ai).withUniqueLazyContent()
             }.flowOn(PerformanceDispatcher.parsing)
                 .stateIn(
                     scope = viewModelScope,
@@ -120,6 +144,16 @@ class MusicViewModel
                 )
 
         private fun isUiVisible(): Boolean = _uiState.subscriptionCount.value > 0
+
+        /** The AI filter for the artist page banner; already hot in its repository. */
+        val aiMatcher: StateFlow<AiListMatcher> = aiList.matcher
+
+        /** "Show their music": the artist joins the allowlist shared with AI channels. */
+        fun showAiArtist(artist: ArtistDetails) {
+            viewModelScope.launch {
+                aiList.allow(AllowedAiChannel(id = artist.channelId, name = artist.name))
+            }
+        }
 
         init {
             loadMusicContent()
@@ -175,6 +209,15 @@ class MusicViewModel
                         homeChipFeed.reset()
                         if (isUiVisible()) refresh() else homeStale = true
                     }
+            }
+
+            if (accountHome.isOffered) {
+                viewModelScope.launch {
+                    accountHome.changes().collect {
+                        homeChipFeed.reset()
+                        if (isUiVisible()) refresh() else homeStale = true
+                    }
+                }
             }
 
             // Speed dial ranked by the comfort surface, so the tiles are the
@@ -578,6 +621,14 @@ class MusicViewModel
          */
         private fun loadMusicContent(force: Boolean = false) {
             viewModelScope.launch(PerformanceDispatcher.diskIO) {
+                // A pull to refresh keeps the shelves on screen until the network answers.
+                if (force) return@launch
+                // Prime Tube's cached home is not the account's: the account's own first page replaces the loading state.
+                if (accountHome.isChosen()) {
+                    val saved = accountHome.saved() ?: return@launch _uiState.update { it.copy(isLoading = true, error = null) }
+                    withContext(PerformanceDispatcher.parsing) { processHomeSections(saved.sections, saved.lead) }
+                    return@launch _uiState.update { it.copy(isLoading = false, error = null, homeContinuation = null) }
+                }
                 val cachedTrending = MusicCache.getTrendingMusic(100)
                 val cachedResult =
                     try {
@@ -672,11 +723,14 @@ class MusicViewModel
             // 2. IMPORTANT: Home Sections (Dynamic Content)
             viewModelScope.launch(PerformanceDispatcher.networkIO) {
                 var skippedFreshCache = false
+                val accountPage = withTimeoutOrNull(10_000L) { accountHome.firstPageIfChosen() }
+                // A chosen account home that failed skipped Prime Tube's cached pass, so Prime Tube's home is fetched outright.
+                val flowForced = force || (accountPage == null && accountHome.isChosen())
                 val homeResult =
-                    withTimeoutOrNull(10_000L) {
+                    accountPage?.let { it to accountHome.cursor } ?: withTimeoutOrNull(10_000L) {
                         // Reduced timeout
                         try {
-                            if (force) {
+                            if (flowForced) {
                                 musicRecommendationAlgorithm.refreshMusicHome()
                             } else {
                                 // Cache inside its 4 h TTL: the cached pass already rendered it.
@@ -694,7 +748,8 @@ class MusicViewModel
 
                 // Fetch Chips — ordered by learned genre/mood affinity so the
                 // moods the user actually plays lead the row (stable otherwise).
-                val homeChips = musicRecommendationAlgorithm.getHomeChips()
+                val accountChips = accountHome.chips.takeIf { accountPage != null && it.isNotEmpty() }
+                val homeChips = accountChips ?: musicRecommendationAlgorithm.getHomeChips()
                 val genreAffinity = musicBrain.genreAffinitySnapshot()
                 val orderedChips =
                     if (genreAffinity.isEmpty()) {
@@ -705,7 +760,7 @@ class MusicViewModel
                 _uiState.update { it.copy(homeChips = orderedChips) }
 
                 if (homeSections.isNotEmpty()) {
-                    processHomeSections(homeSections)
+                    processHomeSections(homeSections, accountPage?.let { accountHome.lead })
                     _uiState.update { it.copy(homeContinuation = homeContinuation) }
                 } else if (!skippedFreshCache && !quickPicksComposed &&
                     _uiState.value.forYouTracks.isEmpty() && _uiState.value.dynamicSections.isEmpty()
@@ -1187,7 +1242,10 @@ class MusicViewModel
         }
 
         // Helper to process sections to avoid code duplication
-        private suspend fun processHomeSections(sections: List<MusicSection>) {
+        private suspend fun processHomeSections(
+            sections: List<MusicSection>,
+            accountLead: Int? = null,
+        ) {
             val quickPicks =
                 sections
                     .find {
@@ -1263,6 +1321,7 @@ class MusicViewModel
                     livePerformances = livePerformances,
                     longListens = rankedLongListens,
                     dynamicSections = sections,
+                    accountHomeLead = accountLead,
                 )
             }
         }
@@ -1378,6 +1437,22 @@ class MusicViewModel
                 )
         }
 
+        private val grownShelves = ConcurrentHashMap.newKeySet<String>()
+
+        /** Fills a shelf of the signed-in account's home from the page behind its "More", once it is scrolled to its end. */
+        fun growHomeShelf(section: MusicSection) {
+            val browseId = section.moreBrowseId ?: return
+            val key = "${section.title}|$browseId|${section.moreParams}"
+            if (!accountHome.isActive || !grownShelves.add(key)) return
+
+            fun MusicSection.isIt() = title == section.title && moreBrowseId == browseId && moreParams == section.moreParams
+            viewModelScope.launch(PerformanceDispatcher.networkIO) {
+                val original = _uiState.value.dynamicSections.firstOrNull { it.isIt() } ?: return@launch
+                val grown = accountHome.grown(original) ?: return@launch run { grownShelves.remove(key) }
+                _uiState.update { state -> state.copy(dynamicSections = state.dynamicSections.map { if (it.isIt()) grown else it }) }
+            }
+        }
+
         fun loadMoreHomeContent() {
             val currentContinuation = _uiState.value.homeContinuation ?: return
             if (_uiState.value.isMoreLoading) return
@@ -1386,7 +1461,12 @@ class MusicViewModel
                 _uiState.update { it.copy(isMoreLoading = true) }
 
                 try {
-                    val result = musicRecommendationAlgorithm.loadHomeContinuation(currentContinuation)
+                    val result =
+                        if (accountHome.isActive) {
+                            (accountHome.more(currentContinuation) ?: return@launch) to accountHome.cursor
+                        } else {
+                            musicRecommendationAlgorithm.loadHomeContinuation(currentContinuation)
+                        }
                     val newSections = result.first
                     val nextContinuation = result.second
 
@@ -1400,7 +1480,8 @@ class MusicViewModel
                             )
                         }
                     } else {
-                        _uiState.update { it.copy(homeContinuation = null) }
+                        // The account's walk may still have a chip to go to after a page that brought nothing new.
+                        _uiState.update { it.copy(homeContinuation = nextContinuation.takeIf { accountHome.isActive }) }
                     }
                 } catch (e: Exception) {
                     Log.e("MusicViewModel", "Error loading more home content", e)
@@ -1511,6 +1592,8 @@ data class MusicUiState(
     val isMoreLoading: Boolean = false,
     val searchResultsArtists: List<ArtistDetails> = emptyList(),
     val homeContinuation: String? = null,
+    /** How many of [dynamicSections] lead the signed-in account's home; null while the home is Prime Tube's own. */
+    val accountHomeLead: Int? = null,
     val artistItemsPage: io.github.aedev.flow.innertube.pages.ArtistItemsPage? = null,
     val isArtistItemsLoading: Boolean = false,
     val similarToSections: List<MusicSection> = emptyList(),

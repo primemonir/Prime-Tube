@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
@@ -32,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import io.github.aedev.flow.ui.components.music.card.MusicHeroCaptionHeight
 import io.github.aedev.flow.ui.components.music.header.MusicSectionAction
 import io.github.aedev.flow.ui.components.music.header.MusicSectionHeader
+import io.github.aedev.flow.ui.components.shared.LoadMoreNearEnd
 import io.github.aedev.flow.ui.components.shared.FlowSegmentedGap
 import io.github.aedev.flow.ui.components.shared.flowLaneItemWidth
 import io.github.aedev.flow.ui.components.shared.flowSegmentShape
@@ -57,10 +59,13 @@ fun <T> MusicShelf(
     subtitle: String? = null,
     leading: (@Composable () -> Unit)? = null,
     action: MusicSectionAction? = null,
+    onNearEnd: (() -> Unit)? = null,
     itemContent: @Composable (T) -> Unit,
 ) {
     val uniqueItems = remember(items) { items.distinctBy(key) }
     if (uniqueItems.isEmpty()) return
+    val rowState = rememberLazyListState()
+    if (onNearEnd != null) LoadMoreNearEnd(rowState, uniqueItems.size, canLoad = true, onLoadMore = onNearEnd)
 
     Column(modifier = modifier.fillMaxWidth()) {
         if (title != null) {
@@ -72,6 +77,7 @@ fun <T> MusicShelf(
             )
         }
         LazyRow(
+            state = rowState,
             contentPadding = PaddingValues(horizontal = Dimensions.ContentPaddingHorizontal),
             horizontalArrangement = Arrangement.spacedBy(Dimensions.ItemSpacing),
         ) {
