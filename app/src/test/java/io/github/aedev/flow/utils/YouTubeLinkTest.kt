@@ -6,6 +6,7 @@ import io.github.aedev.flow.utils.YouTubeLink.Channel
 import io.github.aedev.flow.utils.YouTubeLink.ChannelHandle
 import io.github.aedev.flow.utils.YouTubeLink.LegacyChannel
 import io.github.aedev.flow.utils.YouTubeLink.Playlist
+import io.github.aedev.flow.utils.YouTubeLink.Post
 import io.github.aedev.flow.utils.YouTubeLink.Search
 import io.github.aedev.flow.utils.YouTubeLink.Short
 import io.github.aedev.flow.utils.YouTubeLink.Video
@@ -170,12 +171,19 @@ class YouTubeLinkTest {
     }
 
     @Test
+    fun `a community post link reads as a post`() {
+        assertParses(
+            Post("UgkxAbCdEfGhIjKlMnOpQrStUvWxYz"),
+            "https://www.youtube.com/post/UgkxAbCdEfGhIjKlMnOpQrStUvWxYz",
+        )
+    }
+
+    @Test
     fun `an unknown or malformed path is never guessed to be a video`() {
         assertParses(
             null,
             "https://www.youtube.com/",
             "https://www.youtube.com/feed/subscriptions",
-            "https://www.youtube.com/post/UgkxAbCdEfGhIjKlMnOpQrStUvWxYz",
             "https://www.youtube.com/watch?v=short",
             "https://www.youtube.com/shorts/tooShort",
             "https://www.youtube.com/channel/notAChannelId",

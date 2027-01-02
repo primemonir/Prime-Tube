@@ -172,3 +172,18 @@ shared_prefs	prime_tube_ota_install	github:updater/AppUpdateInstaller.kt	DEVICE	
 shared_prefs	prime_tube_app_gate	main:data/update/UpdateRepository.kt	DEVICE	-	Cached maintenance lock and announcement gate state for this install.
 shared_prefs	youtube_auth	main:innertube/YouTubeAuth.kt	DEVICE	-	YouTube device-code sign-in tokens; never backed up.
 webview	app_webview/	main:ui/screens/player/content/PlayerErrorPanel.kt	PROFILE	identity	Google sign-in cookies; suffixed per profile on API 28+.
+profile_file	ai_hidden_tally.json	main:data/contentfilter/aislist/AiHideTally.kt	PROFILE	private	Per-profile count of AI-list hidden videos.
+no_backup_dir	aislist/	main:data/contentfilter/aislist/AiListRepository.kt	CACHE	-	Downloaded signed AI-channel list cache; rebuilt by refresh.
+prefs_datastore	youtube_account	github:auth/account/AccountSettings.kt	PROFILE	private	YouTube account sync settings for this profile.
+no_backup_dir	account_home/	github:auth/feed/AccountHomeSnapshots.kt	DEVICE	-	Per-YouTube-account home feed snapshots, keyed by account digest.
+no_backup_dir	account_watch_progress/	github:auth/history/WatchProgressState.kt	DEVICE	-	Per-YouTube-account watch progress sync state.
+no_backup_dir	account_subscription_sync/	github:auth/sync/SubscriptionSyncState.kt	DEVICE	-	Per-YouTube-account subscription sync state.
+no_backup_dir	account_pending_writes/	github:auth/sync/PendingWritesState.kt	DEVICE	-	Per-YouTube-account pending signed writes.
+no_backup_dir	account_watch_later_sync/	github:auth/sync/WatchLaterSyncState.kt	DEVICE	-	Per-YouTube-account Watch Later sync state.
+no_backup_dir	account_like_sync/	github:auth/sync/LikeSyncState.kt	DEVICE	-	Per-YouTube-account like sync state.
+webview	app_webview/	github:auth/login/GoogleLoginPage.kt	PROFILE	identity	Google sign-in WebView cookies; suffixed per profile on API 28+.
+profile_file	youtube_session.bin	github:auth/di/AuthModule.kt	PROFILE	private	Encrypted YouTube session for this profile.
+no_backup_dir	account_playlists_kept/	github:auth/library/KeptPlaylists.kt	DEVICE	-	Per-YouTube-account kept-playlist record.
+no_backup_dir	account_playlists_made/	github:auth/playlists/AccountPlaylistKinds.kt	DEVICE	-	Per-YouTube-account playlist kind record.
+room_table	saved_comments	main:data/local/entity/SavedCommentEntity.kt	PROFILE	library	Saved comments, read through @ProfileDb.
+room_dao	SavedCommentDao	main:data/local/AppDatabase.kt	PROFILE	library	Provided from @ProfileDb.

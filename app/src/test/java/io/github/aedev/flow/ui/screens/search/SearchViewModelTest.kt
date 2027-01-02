@@ -209,6 +209,6 @@ class SearchViewModelTest {
         runTest {
             coEvery { suggestions.suggestions(any()) } throws IllegalStateException("offline")
 
-            assertThat(viewModel().getSearchSuggestions("kotlin")).isEmpty()
+            assertThat(viewModel().getSearchSuggestions("kotlin")).isNull()
         }
 }
